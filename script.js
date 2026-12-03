@@ -1,5 +1,6 @@
 import { initDashboard } from "./dashboard.js";
 import { initAiOrganizer } from "./ai-ui.js";
+import { initMotion } from "./motion.js";
 
 const STORAGE_KEY = "browser-launchpad-shortcuts-v1";
 const ENGINE_KEY = "browser-launchpad-engine-v1";
@@ -104,7 +105,11 @@ const elements = {
   saveEngineButton: document.querySelector("#saveEngineButton"),
   closeEngineDialogButton: document.querySelector("#closeEngineDialogButton"),
   cancelEngineDialogButton: document.querySelector("#cancelEngineDialogButton"),
+  customCursorToggle: document.querySelector("#customCursorToggle"),
+  customCursorToggleText: document.querySelector("#customCursorToggleText"),
 };
+
+let motion = null;
 
 let shortcuts = loadShortcuts();
 let legacyWidgets = loadLegacyWidgets();
@@ -199,6 +204,7 @@ function openSurface(dialog, source = document.activeElement) {
   const opener = document.activeElement;
   dialog.classList.remove("is-closing");
   dialog.showModal();
+  motion?.onDialogOpen(dialog);
   const rect = dialog.getBoundingClientRect();
   const state = { opener, source, transform: surfaceOrigin(source, rect), animation: null, contentAnimation: null, closing: false };
   dialogScenes.set(dialog, state);
@@ -286,6 +292,7 @@ document.querySelectorAll("dialog").forEach((dialog) => {
     dialog.classList.remove("is-closing");
     if (state?.opener?.isConnected) state.opener.focus({ preventScroll: true });
     dialogScenes.delete(dialog);
+    motion?.onDialogClose();
   });
 });
 
@@ -465,17 +472,32 @@ function removeSearchHistory(query) {
   saveSearchHistory();
 }
 
+function setSearchHistoryOpen(open) {
+  const isOpen = Boolean(open);
+  elements.searchHistory.classList.toggle("is-open", isOpen);
+  elements.searchHistory.setAttribute("aria-hidden", String(!isOpen));
+  if (isOpen) {
+    elements.searchHistory.removeAttribute("inert");
+  } else {
+    elements.searchHistory.setAttribute("inert", "");
+  }
+}
+
 function renderSearchHistory() {
+  const wasOpen = elements.searchHistory.classList.contains("is-open");
   elements.searchHistory.innerHTML = "";
 
   if (!searchHistory.length || !searchHistoryRequested || document.activeElement !== elements.searchInput) {
-    elements.searchHistory.hidden = true;
+    setSearchHistoryOpen(false);
     return;
   }
 
   const filter = elements.searchInput.value.trim().toLowerCase();
   const visibleHistory = searchHistory.filter((item) => item.toLowerCase().includes(filter)).slice(0, MAX_SEARCH_HISTORY);
-  elements.searchHistory.hidden = !visibleHistory.length;
+  if (!visibleHistory.length) {
+    setSearchHistoryOpen(false);
+    return;
+  }
 
   visibleHistory.forEach((query) => {
     const item = document.createElement("div");
@@ -502,13 +524,17 @@ function renderSearchHistory() {
     item.append(searchButton, removeButton);
     elements.searchHistory.append(item);
   });
+
+  motion?.staggerDropdown(elements.searchHistory, ".history-item", 22, 7);
+  if (!wasOpen) void elements.searchHistory.offsetWidth;
+  setSearchHistoryOpen(true);
 }
 
 function hideSearchHistory() {
   window.clearTimeout(searchHistoryHideTimer);
   searchHistoryHideTimer = null;
   searchHistoryRequested = false;
-  elements.searchHistory.hidden = true;
+  setSearchHistoryOpen(false);
 }
 
 function cancelSearchHistoryHide() {
@@ -1184,6 +1210,7 @@ function renderEngines() {
     elements.engineMenu.append(menuButton);
   });
 
+  motion?.staggerDropdown(elements.engineMenu, ".engine-option", 24, 7);
   setEngine(savedEngine);
 }
 
@@ -1194,6 +1221,7 @@ function closeEngineMenu() {
 }
 
 function openEngineMenu() {
+  motion?.staggerDropdown(elements.engineMenu, ".engine-option", 24, 7);
   elements.searchZone.classList.add("is-menu-open");
   elements.engineSelectWrap.classList.add("is-open");
   elements.engineSelectButton.setAttribute("aria-expanded", "true");
@@ -1262,6 +1290,7 @@ function setCategory(category) {
   selectedCategory = category;
   updateCategoryTabs();
   renderShortcuts({ animate: true });
+  motion?.scrollToShortcutsIfStuck();
 }
 
 function updateVisibleShortcutOrder(orderedShortcuts) {
@@ -1309,7 +1338,7 @@ function cleanupShortcutDragState() {
   elements.shortcutGrid.classList.remove("is-drag-over");
 }
 
-function renderShortcuts({ animate = false } = {}) {
+function renderShortcuts({ animate = false, reveal = false } = {}) {
   const previous = animate && canAnimateScene() ? readShortcutScene() : null;
   // 快速切换时先记录当前视觉位置，再取消旧动画，避免过期动画跳回。
   sceneAnimations.forEach((animation) => {
@@ -1375,11 +1404,12 @@ function renderShortcuts({ animate = false } = {}) {
   });
 
   if (previous) animateShortcutScene(previous);
+  if (reveal) motion?.observeRevealGroup(elements.shortcutGrid.querySelectorAll(".shortcut-card"));
 }
 
 function render() {
   renderCategories();
-  renderShortcuts();
+  renderShortcuts({ reveal: true });
   renderDefaultCategoryOptions();
 }
 
@@ -1528,6 +1558,14 @@ elements.engineMenu.addEventListener("keydown", (event) => {
     const nextIndex = currentIndex < 0 ? 0 : (currentIndex + step + options.length) % options.length;
     options[nextIndex]?.focus();
   }
+  if (event.key === "Home") {
+    event.preventDefault();
+    options[0]?.focus();
+  }
+  if (event.key === "End") {
+    event.preventDefault();
+    options[options.length - 1]?.focus();
+  }
 });
 document.addEventListener("click", (event) => {
   if (!elements.engineSelectWrap.contains(event.target)) closeEngineMenu();
@@ -1614,6 +1652,27 @@ elements.addEngineRowButton.addEventListener("click", () => {
 });
 elements.closeEngineDialogButton.addEventListener("click", closeEngineDialog);
 elements.cancelEngineDialogButton.addEventListener("click", closeEngineDialog);
+
+function renderCustomCursorSetting() {
+  if (!elements.customCursorToggle || !motion) return;
+  const supported = motion.isCustomCursorSupported();
+  const enabled = supported && motion.isCustomCursorEnabled();
+  elements.customCursorToggle.disabled = !supported;
+  elements.customCursorToggle.setAttribute("aria-checked", String(enabled));
+  if (elements.customCursorToggleText) {
+    elements.customCursorToggleText.textContent = !supported ? "触屏自动关闭" : enabled ? "已开启" : "已关闭";
+  }
+}
+
+elements.customCursorToggle?.addEventListener("click", () => {
+  if (!motion || !motion.isCustomCursorSupported()) return;
+  motion.setCustomCursorEnabled(!motion.isCustomCursorEnabled());
+  renderCustomCursorSetting();
+});
+
+motion = initMotion();
+renderCustomCursorSetting();
+window.matchMedia("(hover: hover) and (pointer: fine)").addEventListener("change", renderCustomCursorSetting);
 
 applySiteName(loadSiteName());
 renderSearchTarget();

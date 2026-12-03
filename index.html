@@ -89,7 +89,7 @@
               placeholder="搜点什么，或者粘贴一个网址"
               autofocus
             />
-            <div class="search-history" id="searchHistory" hidden></div>
+            <div class="search-history" id="searchHistory" aria-hidden="true"></div>
           </div>
 
           <button class="search-button" type="submit">出发</button>
@@ -99,8 +99,26 @@
       </section>
 
       <!-- 快捷方式 -->
-      <section class="toolbar" aria-label="快捷方式工具">
-        <div class="tabs" id="categoryTabs"></div>
+      <div id="toolbarSentinel" class="toolbar-sentinel" aria-hidden="true"></div>
+      <section class="toolbar" id="toolbar" aria-label="快捷方式工具">
+        <div class="toolbar-nav">
+          <button
+            type="button"
+            id="stickySearchButton"
+            class="sticky-search-button"
+            aria-label="回到搜索框"
+            title="回到搜索框"
+            tabindex="-1"
+            aria-hidden="true"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-3.5-3.5"></path>
+            </svg>
+            <span>搜索</span>
+          </button>
+          <div class="tabs" id="categoryTabs"></div>
+        </div>
         <div class="actions">
           <button type="button" id="addShortcutButton">
             <span>+</span>
@@ -121,6 +139,8 @@
       <!-- 底部信息区：天气 + 旧日历，两张玻璃卡 -->
       <section class="weather-stage" aria-label="天气和历史上的今天">
         <article class="glass-card weather-panel is-loading" id="weatherPanel">
+          <span class="card-spotlight" aria-hidden="true"></span>
+          <span class="card-spotlight-border" aria-hidden="true"></span>
           <div class="skeleton weather-skeleton" aria-hidden="true">
             <span class="skel skel-round"></span>
             <span class="skel skel-line skel-w-70"></span>
@@ -156,6 +176,8 @@
         </article>
 
         <article class="glass-card today-history-panel is-loading" id="historyPanel">
+          <span class="card-spotlight" aria-hidden="true"></span>
+          <span class="card-spotlight-border" aria-hidden="true"></span>
           <div class="today-history-head">
             <button id="historyOpenButton" class="card-detail-button" type="button" aria-haspopup="dialog">历史上的今天 <span aria-hidden="true">↗</span></button>
             <span id="todayHistorySource">正在获取</span>
@@ -180,6 +202,24 @@
       </section>
 
     </main>
+
+    <button
+      id="backToTopButton"
+      class="back-to-top"
+      type="button"
+      aria-label="回到顶部"
+      title="回到顶部"
+      aria-hidden="true"
+      tabindex="-1"
+    >
+      <svg class="back-to-top-ring" viewBox="0 0 44 44" aria-hidden="true">
+        <circle class="back-to-top-track" cx="22" cy="22" r="19"></circle>
+        <circle class="back-to-top-progress" cx="22" cy="22" r="19"></circle>
+      </svg>
+      <svg class="back-to-top-arrow" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
+      </svg>
+    </button>
 
     <dialog id="weatherDialog" class="detail-dialog" aria-labelledby="weatherDialogTitle">
       <div class="dialog-card">
@@ -244,6 +284,20 @@
             <div class="settings-row">
               <span class="settings-label">搜索引擎</span>
               <button class="settings-value" id="manageEnginesButton" type="button">管理搜索引擎</button>
+            </div>
+
+            <div class="settings-row" id="customCursorSettingRow">
+              <span class="settings-label">自定义光标</span>
+              <button
+                class="settings-value settings-toggle"
+                id="customCursorToggle"
+                type="button"
+                role="switch"
+                aria-checked="true"
+                title="桌面端启用主题色圆点与悬停圆环光标，触屏设备自动停用"
+              >
+                <span id="customCursorToggleText">已开启</span>
+              </button>
             </div>
           </section>
 
@@ -410,6 +464,7 @@
 
     <template id="shortcutTemplate">
       <article class="shortcut-card">
+        <span class="card-spotlight" aria-hidden="true"></span>
         <button class="pin-shortcut" type="button" aria-label="置顶快捷方式"></button>
         <a class="shortcut-link" target="_blank" rel="noreferrer">
           <span class="shortcut-icon"></span>

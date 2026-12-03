@@ -62,6 +62,17 @@
   --radius-pill: 999px;
 
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* 动效与反馈变量 */
+  --hover-lift: -2px;
+  --hover-duration: 150ms;
+  --hover-ease: ease-out;
+  --hover-darken-tint: rgba(59, 57, 54, 0.08);
+  --cursor-color: var(--coral-deep);
+  --spotlight-surface: rgba(224, 134, 111, 0.13);
+  --spotlight-border: rgba(207, 106, 82, 0.52);
+  --spotlight-border-mid: rgba(237, 217, 163, 0.32);
+  --sticky-nav-bg: linear-gradient(142deg, rgba(253, 250, 244, 0.94), rgba(244, 240, 234, 0.88));
 }
 
 :root[data-theme="dark"] {
@@ -108,6 +119,13 @@
     0 0 34px rgba(229, 160, 140, 0.34),
     0 0 70px rgba(123, 163, 189, 0.26),
     0 24px 56px rgba(0, 0, 0, 0.44);
+
+  --hover-darken-tint: rgba(0, 0, 0, 0.16);
+  --cursor-color: var(--coral);
+  --spotlight-surface: rgba(255, 255, 255, 0.15);
+  --spotlight-border: rgba(255, 255, 255, 0.78);
+  --spotlight-border-mid: rgba(229, 160, 140, 0.44);
+  --sticky-nav-bg: linear-gradient(142deg, rgba(38, 46, 58, 0.93), rgba(24, 30, 39, 0.88));
 }
 
 /* ---------- 基础 ---------- */
@@ -126,7 +144,9 @@
 
 html {
   min-height: 100%;
-  overflow-x: hidden;
+  /* 用 clip 替代 hidden，避免破坏子元素的 position: sticky 导航吸顶 */
+  overflow-x: clip;
+  scroll-behavior: smooth;
   /* 去掉移动端点击时系统默认的蓝色/灰色高亮方块 */
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
@@ -407,13 +427,31 @@ button {
   box-shadow: var(--glass-shadow), var(--glass-inner);
   font-size: 16.1px;
   font-weight: 800;
+  cursor: pointer;
   transition:
-    transform 0.22s var(--ease-soft),
-    box-shadow 0.22s var(--ease-soft);
+    transform var(--hover-duration) var(--hover-ease),
+    translate 360ms cubic-bezier(0.22, 1.4, 0.36, 1),
+    box-shadow var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    filter var(--hover-duration) var(--hover-ease);
 }
 
 .page-control:hover {
-  transform: translateY(-2px) scale(1.04);
+  transform: translateY(var(--hover-lift));
+  background-image:
+    linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)),
+    var(--glass-flat);
+  box-shadow:
+    0 24px 52px rgba(126, 100, 74, 0.22),
+    0 5px 14px rgba(126, 100, 74, 0.1),
+    var(--glass-inner);
+}
+
+:root[data-theme="dark"] .page-control:hover {
+  box-shadow:
+    0 26px 56px rgba(0, 0, 0, 0.56),
+    0 6px 14px rgba(0, 0, 0, 0.34),
+    var(--glass-inner);
 }
 
 .page-control svg {
@@ -437,16 +475,14 @@ button {
   padding: 42px 0 64px;
 }
 
-/* 固定背景作为连续镜头的锚点，各区块沿同一方向依次落位。 */
-.shell > * {
+/* 固定背景作为连续镜头的锚点，首屏区块沿同一方向依次落位；卡片与底部信息区交由滚动渐显。 */
+.shell > :not(.toolbar-sentinel):not(.shortcut-grid):not(.weather-stage) {
   animation: scene-enter var(--scene-duration) var(--ease-soft) backwards;
   animation-delay: calc(var(--scene-step, 0) * var(--scene-stagger));
 }
 
 .search-zone { --scene-step: 1; }
 .toolbar { --scene-step: 2; }
-.shortcut-grid { --scene-step: 3; }
-.weather-stage { --scene-step: 4; }
 
 /* ---------- 顶部：日期与时间 ---------- */
 
@@ -540,9 +576,11 @@ button {
   color: var(--ink);
   font-size: 15px;
   font-weight: 700;
+  cursor: pointer;
   transition:
-    transform 0.2s var(--ease-soft),
-    background-color 0.2s ease;
+    transform var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    box-shadow var(--hover-duration) var(--hover-ease);
 }
 
 .settings-value > span:first-child {
@@ -552,12 +590,41 @@ button {
 }
 
 .settings-value:hover {
-  transform: translateY(-1px);
-  background: rgba(255, 255, 255, 0.88);
+  transform: translateY(var(--hover-lift));
+  background:
+    linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)),
+    var(--glass-flat);
+  box-shadow:
+    0 10px 22px rgba(126, 100, 74, 0.16),
+    var(--glass-inner);
 }
 
 :root[data-theme="dark"] .settings-value:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background:
+    linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)),
+    var(--glass-flat);
+  box-shadow:
+    0 12px 24px rgba(0, 0, 0, 0.42),
+    var(--glass-inner);
+}
+
+.settings-toggle::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border-radius: 50%;
+  background: var(--faint);
+  transition: background-color var(--hover-duration) var(--hover-ease), transform var(--hover-duration) var(--hover-ease);
+}
+
+.settings-toggle[aria-checked="true"]::before {
+  background: var(--coral-deep);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--coral) 28%, transparent);
+}
+
+:root[data-theme="dark"] .settings-toggle[aria-checked="true"]::before {
+  background: var(--coral);
 }
 
 .settings-row select {
@@ -732,6 +799,7 @@ button {
 
 .search-zone {
   order: 2;
+  z-index: 100;
   isolation: isolate;
   margin: 94px 0 20px;
   padding: 24px 20px;
@@ -786,7 +854,7 @@ button {
 
 .search-zone.is-menu-open,
 .search-zone:has(.engine-select.is-open),
-.search-zone:has(.search-history:not([hidden])) {
+.search-zone:has(.search-history.is-open) {
   z-index: 200;
 }
 
@@ -858,18 +926,19 @@ button {
   color: var(--ink);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
   text-align: left;
+  cursor: pointer;
   transition:
-    transform 0.2s var(--ease-soft),
-    background-color 0.2s ease,
-    box-shadow 0.2s ease;
+    transform var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    box-shadow var(--hover-duration) var(--hover-ease);
 }
 
 .engine-select-button:hover {
-  transform: translateY(-1px);
-  background: rgba(255, 255, 255, 0.66);
+  transform: translateY(var(--hover-lift));
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.58) 92%, var(--ink-strong) 8%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.8),
-    0 8px 20px rgba(126, 100, 74, 0.12);
+    0 12px 24px rgba(126, 100, 74, 0.16);
 }
 
 :root[data-theme="dark"] .engine-select-button {
@@ -878,7 +947,10 @@ button {
 }
 
 :root[data-theme="dark"] .engine-select-button:hover {
-  background: rgba(255, 255, 255, 0.11);
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.12) 92%, #000 8%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 12px 24px rgba(0, 0, 0, 0.36);
 }
 
 .engine-selected-copy,
@@ -937,21 +1009,29 @@ button {
   backdrop-filter: blur(18px) saturate(1.7);
   -webkit-backdrop-filter: blur(18px) saturate(1.7);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transform: translateY(-8px) scale(0.97);
+  transform: translateY(-10px) scale(0.96);
   transform-origin: top left;
   transition:
-    opacity 0.2s var(--ease-soft),
-    transform 0.2s var(--ease-soft);
+    opacity 160ms ease-in,
+    transform 160ms ease-in,
+    visibility 0s linear 160ms;
 }
 
 .engine-select.is-open .engine-menu {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   transform: translateY(0) scale(1);
+  transition:
+    opacity 220ms var(--ease-soft),
+    transform 240ms var(--ease-soft),
+    visibility 0s linear 0s;
 }
 
 .engine-option {
+  position: relative;
   display: grid;
   width: 100%;
   min-height: 50px;
@@ -964,26 +1044,70 @@ button {
   background: rgba(255, 255, 255, 0.36);
   color: var(--ink);
   text-align: left;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-6px);
   transition:
-    transform 0.18s var(--ease-soft),
-    background-color 0.18s ease,
-    border-color 0.18s ease;
+    opacity 150ms ease-out,
+    transform var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    border-color var(--hover-duration) var(--hover-ease),
+    box-shadow var(--hover-duration) var(--hover-ease);
+}
+
+.engine-select.is-open .engine-option {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 200ms var(--ease-soft) var(--menu-delay, 0ms),
+    transform 220ms var(--ease-soft) var(--menu-delay, 0ms),
+    background-color var(--hover-duration) var(--hover-ease),
+    border-color var(--hover-duration) var(--hover-ease),
+    box-shadow var(--hover-duration) var(--hover-ease);
+}
+
+.engine-option::before {
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  width: 3px;
+  height: 18px;
+  border-radius: 99px;
+  content: "";
+  background: var(--coral-deep);
+  opacity: 0;
+  transform: translateY(-50%) scaleY(0.4);
+  transition:
+    opacity var(--hover-duration) var(--hover-ease),
+    transform var(--hover-duration) var(--hover-ease);
+}
+
+:root[data-theme="dark"] .engine-option::before {
+  background: var(--coral);
+}
+
+.engine-option.is-active::before {
+  opacity: 1;
+  transform: translateY(-50%) scaleY(1);
 }
 
 :root[data-theme="dark"] .engine-option {
   background: rgba(255, 255, 255, 0.05);
 }
 
-.engine-option:hover,
-.engine-option:focus-visible {
-  transform: translateY(-1px);
+.engine-select.is-open .engine-option:hover,
+.engine-select.is-open .engine-option:focus-visible {
+  transform: translateY(var(--hover-lift));
   border-color: var(--glass-border);
-  background: rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.62) 92%, var(--ink-strong) 8%);
+  box-shadow: 0 8px 18px rgba(126, 100, 74, 0.14);
+  transition-delay: 0ms;
 }
 
-:root[data-theme="dark"] .engine-option:hover,
-:root[data-theme="dark"] .engine-option:focus-visible {
-  background: rgba(255, 255, 255, 0.11);
+:root[data-theme="dark"] .engine-select.is-open .engine-option:hover,
+:root[data-theme="dark"] .engine-select.is-open .engine-option:focus-visible {
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.13) 92%, #000 8%);
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.34);
 }
 
 .engine-mark {
@@ -1114,10 +1238,12 @@ button {
     inset 0 1px 0 rgba(255, 255, 255, 0.4);
   font-weight: 800;
   letter-spacing: 0.02em;
+  cursor: pointer;
   transition:
-    transform 0.2s var(--ease-soft),
-    box-shadow 0.2s var(--ease-soft),
-    filter 0.2s ease;
+    transform var(--hover-duration) var(--hover-ease),
+    translate 360ms cubic-bezier(0.22, 1.4, 0.36, 1),
+    box-shadow var(--hover-duration) var(--hover-ease),
+    filter var(--hover-duration) var(--hover-ease);
 }
 
 :root[data-engine="google"] .search-button {
@@ -1157,10 +1283,10 @@ button {
 
 .search-button:hover,
 .primary-button:hover {
-  transform: translateY(-2px);
-  filter: saturate(1.06) brightness(1.03);
+  transform: translateY(var(--hover-lift));
+  filter: brightness(0.92) saturate(1.06);
   box-shadow:
-    0 16px 32px rgba(207, 106, 82, 0.36),
+    0 16px 34px rgba(207, 106, 82, 0.42),
     inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
@@ -1172,6 +1298,7 @@ button {
 .tabs button,
 .actions button,
 .import-button,
+.sticky-search-button,
 .sync-panel button,
 .url-line button,
 .color-line button,
@@ -1187,16 +1314,20 @@ button {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
   font-weight: 700;
   font-size: 15px;
+  cursor: pointer;
   transition:
-    transform 0.2s var(--ease-soft),
-    background-color 0.2s ease,
-    box-shadow 0.2s var(--ease-soft),
-    color 0.2s ease;
+    transform var(--hover-duration) var(--hover-ease),
+    translate 360ms cubic-bezier(0.22, 1.4, 0.36, 1),
+    background-color var(--hover-duration) var(--hover-ease),
+    box-shadow var(--hover-duration) var(--hover-ease),
+    color var(--hover-duration) var(--hover-ease),
+    filter var(--hover-duration) var(--hover-ease);
 }
 
 :root[data-theme="dark"] .tabs button,
 :root[data-theme="dark"] .actions button,
 :root[data-theme="dark"] .import-button,
+:root[data-theme="dark"] .sticky-search-button,
 :root[data-theme="dark"] .sync-panel button,
 :root[data-theme="dark"] .url-line button,
 :root[data-theme="dark"] .color-line button,
@@ -1210,27 +1341,34 @@ button {
 .tabs button:hover,
 .actions button:hover,
 .import-button:hover,
+.sticky-search-button:hover,
 .sync-panel button:hover,
 .url-line button:hover,
 .color-line button:hover,
 .dialog-actions button:hover,
 .weather-refresh:hover,
 .icon-button:hover {
-  transform: translateY(-2px);
-  background: rgba(255, 255, 255, 0.72);
+  transform: translateY(var(--hover-lift));
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.62) 92%, var(--ink-strong) 8%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 10px 22px rgba(126, 100, 74, 0.16);
+    0 12px 24px rgba(126, 100, 74, 0.2);
 }
 
 :root[data-theme="dark"] .tabs button:hover,
 :root[data-theme="dark"] .actions button:hover,
 :root[data-theme="dark"] .import-button:hover,
+:root[data-theme="dark"] .sticky-search-button:hover,
 :root[data-theme="dark"] .sync-panel button:hover,
+:root[data-theme="dark"] .url-line button:hover,
+:root[data-theme="dark"] .color-line button:hover,
 :root[data-theme="dark"] .dialog-actions button:hover,
 :root[data-theme="dark"] .weather-refresh:hover,
 :root[data-theme="dark"] .icon-button:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.14) 92%, #000 8%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 12px 26px rgba(0, 0, 0, 0.44);
 }
 
 .tabs button.is-active {
@@ -1242,7 +1380,15 @@ button {
     inset 0 1px 0 rgba(255, 255, 255, 0.42);
 }
 
-/* 搜索历史 */
+.tabs button.is-active:hover {
+  background: linear-gradient(140deg, var(--sky), var(--sky-deep));
+  filter: brightness(0.92);
+  box-shadow:
+    0 12px 26px rgba(123, 169, 198, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+/* 搜索历史下拉菜单 */
 .search-history {
   position: absolute;
   top: calc(100% + 10px);
@@ -1258,10 +1404,26 @@ button {
   box-shadow: var(--glass-shadow), var(--glass-inner);
   backdrop-filter: blur(18px) saturate(1.7);
   -webkit-backdrop-filter: blur(18px) saturate(1.7);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-8px) scale(0.98);
+  transform-origin: top center;
+  transition:
+    opacity 150ms ease-in,
+    transform 150ms ease-in,
+    visibility 0s linear 150ms;
 }
 
-.search-history[hidden] {
-  display: none;
+.search-history.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 200ms var(--ease-soft),
+    transform 220ms var(--ease-soft),
+    visibility 0s linear 0s;
 }
 
 .history-item {
@@ -1269,6 +1431,16 @@ button {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
+  opacity: 0;
+  transform: translateY(-5px);
+  transition:
+    opacity 180ms ease-out var(--menu-delay, 0ms),
+    transform 200ms var(--ease-soft) var(--menu-delay, 0ms);
+}
+
+.search-history.is-open .history-item {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .history-item button {
@@ -1280,10 +1452,26 @@ button {
   color: var(--ink);
   font-weight: 700;
   font-size: 15px;
+  cursor: pointer;
+  transition:
+    transform var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    box-shadow var(--hover-duration) var(--hover-ease);
+}
+
+:root[data-theme="dark"] .history-item button {
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .history-item button:hover {
-  background: rgba(255, 255, 255, 0.7);
+  transform: translateY(var(--hover-lift));
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.62) 92%, var(--ink-strong) 8%);
+  box-shadow: 0 8px 18px rgba(126, 100, 74, 0.14);
+}
+
+:root[data-theme="dark"] .history-item button:hover {
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.14) 92%, #000 8%);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.36);
 }
 
 .history-item .history-query {
@@ -1299,16 +1487,93 @@ button {
   color: var(--coral-deep);
 }
 
-/* ---------- 工具栏 ---------- */
+/* ---------- 工具栏 / 08. 吸顶导航 ---------- */
+
+.toolbar-sentinel {
+  order: 3;
+  width: 100%;
+  height: 1px;
+  margin-bottom: -1px;
+  pointer-events: none;
+}
 
 .toolbar {
   order: 3;
+  position: sticky;
+  top: 14px;
+  z-index: 90;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 14px;
+  margin: 0 -10px 14px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 22px;
+  background: transparent;
+  transition:
+    background-color 220ms var(--ease-soft),
+    border-color 220ms var(--ease-soft),
+    box-shadow 220ms var(--ease-soft);
+}
+
+.toolbar.is-stuck {
+  border-color: var(--glass-border);
+  background: var(--sticky-nav-bg);
+  box-shadow: var(--glass-shadow), var(--glass-inner);
+}
+
+.toolbar-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sticky-search-button {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--coral-deep);
+}
+
+:root[data-theme="dark"] .sticky-search-button {
+  color: var(--coral);
+}
+
+.sticky-search-button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.toolbar.is-stuck .sticky-search-button {
+  display: inline-flex;
+  animation: sticky-chip-in 220ms var(--ease-soft) both;
+}
+
+@keyframes sticky-chip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@media (max-width: 1440px) {
+  /* 中等桌面宽度吸顶时给右上角暗色/设置按钮留出安全间距，避免重叠 */
+  .toolbar.is-stuck {
+    margin-right: 60px;
+  }
 }
 
 .tabs,
@@ -1336,15 +1601,17 @@ button {
   display: none;
 }
 
-/* ---------- 快捷方式：小尺寸玻璃胶囊 ---------- */
+/* ---------- 快捷方式：小尺寸玻璃胶囊 + 光标聚光灯 + 3D 倾斜 ---------- */
 
 .shortcut-grid {
   order: 4;
+  position: relative;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
   gap: 10px;
   margin-bottom: 10px;
   border-radius: var(--radius-card);
+  scroll-margin-top: 86px;
 }
 
 .shortcut-grid.is-drag-over {
@@ -1361,25 +1628,91 @@ button {
   background: var(--glass-flat);
   box-shadow: var(--glass-shadow), var(--glass-inner);
   overflow: hidden;
+  cursor: pointer;
+  will-change: transform;
   transition:
-    transform 0.26s var(--ease-soft),
-    box-shadow 0.26s var(--ease-soft);
+    transform var(--hover-duration) var(--hover-ease),
+    box-shadow var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    border-color var(--hover-duration) var(--hover-ease);
+}
+
+/* 05. 光标聚光灯：半径 240px 照亮光圈范围内卡片的边框 */
+.shortcut-card::before,
+.glass-card > .card-spotlight-border {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  content: "";
+  padding: 1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    240px circle at var(--spot-x, -999px) var(--spot-y, -999px),
+    var(--spotlight-border) 0%,
+    var(--spotlight-border-mid) 40%,
+    transparent 74%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  transition: opacity 200ms ease-out;
+}
+
+/* 05. 光标聚光灯：卡片表面半径 240px、透明度 15% 的径向渐变光圈 */
+.card-spotlight,
+.glass-card > .card-spotlight {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    240px circle at var(--spot-x, -999px) var(--spot-y, -999px),
+    var(--spotlight-surface) 0%,
+    transparent 72%
+  );
+  transition: opacity 200ms ease-out;
+}
+
+.shortcut-card[data-spot="on"]::before,
+.shortcut-card[data-spot="on"] > .card-spotlight,
+.glass-card[data-spot="on"] > .card-spotlight,
+.glass-card[data-spot="on"] > .card-spotlight-border {
+  opacity: 1;
 }
 
 /* 高光扫过 */
 .shortcut-card::after {
   position: absolute;
   inset: 0;
+  z-index: 2;
   content: "";
   pointer-events: none;
   background: linear-gradient(
     104deg,
     transparent 32%,
-    rgba(255, 255, 255, 0.72) 48%,
+    rgba(255, 255, 255, 0.56) 48%,
     transparent 64%
   );
   transform: translateX(-130%);
   transition: transform 0.62s var(--ease-soft);
+}
+
+:root[data-theme="dark"] .shortcut-card::after {
+  background: linear-gradient(
+    104deg,
+    transparent 34%,
+    rgba(255, 255, 255, 0.18) 48%,
+    transparent 62%
+  );
 }
 
 .shortcut-card:hover::after {
@@ -1393,18 +1726,42 @@ button {
     var(--glass-flat);
 }
 
+/* 01. 悬停反馈（上移 2px、阴影加深、背景加深 8%、150ms ease-out） + 06. 3D 倾斜合成 */
 .shortcut-card:hover {
-  transform: translateY(-4px);
+  transform:
+    perspective(820px)
+    rotateX(var(--tilt-x, 0deg))
+    rotateY(var(--tilt-y, 0deg))
+    translateY(var(--hover-lift));
+  background:
+    linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)),
+    var(--glass-flat);
   box-shadow:
-    0 24px 46px rgba(126, 100, 74, 0.2),
-    0 2px 8px rgba(126, 100, 74, 0.08),
+    0 24px 48px rgba(126, 100, 74, 0.24),
+    0 4px 12px rgba(126, 100, 74, 0.12),
     var(--glass-inner);
+}
+
+.shortcut-card.is-pinned:hover {
+  background:
+    linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)),
+    linear-gradient(142deg, rgba(237, 217, 163, 0.4), rgba(255, 255, 255, 0.28)),
+    var(--glass-flat);
+}
+
+.shortcut-card.is-tilting,
+.glass-card.is-tilting {
+  transition:
+    transform 75ms ease-out,
+    box-shadow var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    border-color var(--hover-duration) var(--hover-ease);
 }
 
 :root[data-theme="dark"] .shortcut-card:hover {
   box-shadow:
-    0 24px 46px rgba(0, 0, 0, 0.5),
-    0 2px 8px rgba(0, 0, 0, 0.3),
+    0 26px 52px rgba(0, 0, 0, 0.56),
+    0 4px 12px rgba(0, 0, 0, 0.34),
     var(--glass-inner);
 }
 
@@ -1547,6 +1904,11 @@ button {
   opacity: 1;
 }
 
+:root[data-theme="dark"] .pin-shortcut,
+:root[data-theme="dark"] .edit-shortcut {
+  background: rgba(28, 34, 43, 0.84);
+}
+
 /* ---------- 底部信息区：天气 + 旧日历 ---------- */
 
 .weather-stage {
@@ -1564,6 +1926,38 @@ button {
   min-width: 0;
   border-radius: var(--radius-card);
   padding: 20px;
+  overflow: hidden;
+  cursor: pointer;
+  will-change: transform;
+  transition:
+    transform var(--hover-duration) var(--hover-ease),
+    box-shadow var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    border-color var(--hover-duration) var(--hover-ease);
+}
+
+.weather-panel:hover,
+.today-history-panel:hover {
+  transform:
+    perspective(1050px)
+    rotateX(var(--tilt-x, 0deg))
+    rotateY(var(--tilt-y, 0deg))
+    translateY(var(--hover-lift));
+  background:
+    linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)),
+    var(--glass-bg);
+  box-shadow:
+    0 26px 56px rgba(126, 100, 74, 0.22),
+    0 5px 14px rgba(126, 100, 74, 0.1),
+    var(--glass-inner);
+}
+
+:root[data-theme="dark"] .weather-panel:hover,
+:root[data-theme="dark"] .today-history-panel:hover {
+  box-shadow:
+    0 28px 60px rgba(0, 0, 0, 0.56),
+    0 6px 16px rgba(0, 0, 0, 0.34),
+    var(--glass-inner);
 }
 
 /* 天气 */
@@ -1960,6 +2354,7 @@ dialog {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  scroll-behavior: smooth;
   border: none;
   border-radius: var(--radius-card);
   padding: 0;
@@ -2142,17 +2537,24 @@ dialog[open] { background: var(--menu-bg); box-shadow: var(--glass-shadow); tran
 .detail-dialog { width: min(880px, calc(100% - 30px)); }
 #aiDialog { width: min(680px, calc(100% - 30px)); }
 .card-footer, .detail-toolbar { display: flex; min-width: 0; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
-.card-detail-button { display: inline-flex; align-items: center; gap: 12px; min-height: 36px; border: 0; padding: 4px 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 800; text-align: left; }
-.card-detail-button > span { color: var(--coral-deep); }
+.card-detail-button { display: inline-flex; align-items: center; gap: 12px; min-height: 36px; border: 0; border-radius: var(--radius-pill); padding: 4px 10px; margin: 0 -10px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 800; text-align: left; cursor: pointer; transition: transform var(--hover-duration) var(--hover-ease), background-color var(--hover-duration) var(--hover-ease); }
+.card-detail-button:hover { transform: translateY(var(--hover-lift)); background: var(--hover-darken-tint); }
+.card-detail-button > span { color: var(--coral-deep); transition: transform var(--hover-duration) var(--hover-ease); }
+.card-detail-button:hover > span { transform: translate(2px, -2px); }
 .today-history-head .card-detail-button { color: var(--coral-deep); }
 .today-history-head { flex-wrap: wrap; }
-.history-event-button { display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 7px; border: 0; padding: 8px 0; background: transparent; color: var(--ink); text-align: left; }
+.history-event-button { display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 7px; border: 0; border-radius: 12px; padding: 8px 8px; margin: 0 -8px; width: calc(100% + 16px); background: transparent; color: var(--ink); text-align: left; cursor: pointer; transition: transform var(--hover-duration) var(--hover-ease), background-color var(--hover-duration) var(--hover-ease), box-shadow var(--hover-duration) var(--hover-ease); }
+.history-event-button:hover { transform: translateY(var(--hover-lift)); background: var(--hover-darken-tint); box-shadow: 0 6px 14px rgba(126, 100, 74, 0.1); }
+:root[data-theme="dark"] .history-event-button:hover { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3); }
 .history-event-button > span:first-child { border-radius: 6px; padding: 2px 6px; background: rgba(237, 217, 163, 0.4); font-size: 11px; }
 .history-event-button strong { overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
-.history-event-button > span:last-child { color: var(--muted); }
+.history-event-button > span:last-child { color: var(--muted); transition: transform var(--hover-duration) var(--hover-ease); }
+.history-event-button:hover > span:last-child { transform: translate(2px, -2px); }
 .city-search { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
 .city-search input { width: 100%; min-width: 0; }
-.city-search button, .detail-toolbar button, .city-results button { min-height: 40px; border: 1px solid var(--glass-border); border-radius: 12px; padding: 7px 12px; background: var(--glass-flat); color: var(--ink); font: inherit; font-size: 13px; }
+.city-search button, .detail-toolbar button, .city-results button { min-height: 40px; border: 1px solid var(--glass-border); border-radius: 12px; padding: 7px 12px; background: var(--glass-flat); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; transition: transform var(--hover-duration) var(--hover-ease), background-color var(--hover-duration) var(--hover-ease), box-shadow var(--hover-duration) var(--hover-ease); }
+.city-search button:hover, .detail-toolbar button:hover, .city-results button:hover { transform: translateY(var(--hover-lift)); background: linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)), var(--glass-flat); box-shadow: 0 10px 20px rgba(126, 100, 74, 0.16); }
+:root[data-theme="dark"] .city-search button:hover, :root[data-theme="dark"] .detail-toolbar button:hover, :root[data-theme="dark"] .city-results button:hover { box-shadow: 0 10px 22px rgba(0, 0, 0, 0.42); }
 .city-results { display: grid; gap: 7px; }
 .city-results:empty { display: none; }
 .city-results button { text-align: left; }
@@ -2162,17 +2564,22 @@ dialog[open] { background: var(--menu-bg); box-shadow: var(--glass-shadow); tran
 .weather-detail-overview > strong { font-size: clamp(24px, 4vw, 38px); }
 .weather-detail-overview p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
 .forecast-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
-.forecast-day { display: grid; align-content: start; gap: 9px; min-width: 0; border: 1px solid var(--glass-border); border-radius: 16px; padding: 14px 7px; background: var(--glass-flat); text-align: center; font-size: 12px; }
+.forecast-day { display: grid; align-content: start; gap: 9px; min-width: 0; border: 1px solid var(--glass-border); border-radius: 16px; padding: 14px 7px; background: var(--glass-flat); text-align: center; font-size: 12px; transition: transform var(--hover-duration) var(--hover-ease), box-shadow var(--hover-duration) var(--hover-ease), background-color var(--hover-duration) var(--hover-ease); }
+.forecast-day:hover { transform: translateY(var(--hover-lift)); background: linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)), var(--glass-flat); box-shadow: 0 12px 24px rgba(126, 100, 74, 0.16); }
+:root[data-theme="dark"] .forecast-day:hover { box-shadow: 0 12px 26px rgba(0, 0, 0, 0.42); }
 .forecast-day small { color: var(--muted); font-size: 11px; }
 .forecast-day .forecast-icon { color: var(--sky-deep); font-size: 26px; font-weight: 800; }
-.hourly-strip { display: flex; gap: 8px; min-width: 0; overflow-x: auto; padding-bottom: 8px; overscroll-behavior-x: contain; }
-.hourly-item { display: grid; flex: 0 0 78px; gap: 9px; border-radius: 12px; padding: 14px 10px; background: var(--glass-flat); text-align: center; }
+.hourly-strip { display: flex; gap: 8px; min-width: 0; overflow-x: auto; padding-bottom: 8px; overscroll-behavior-x: contain; scroll-behavior: smooth; }
+.hourly-item { display: grid; flex: 0 0 78px; gap: 9px; border-radius: 12px; padding: 14px 10px; background: var(--glass-flat); text-align: center; transition: transform var(--hover-duration) var(--hover-ease), box-shadow var(--hover-duration) var(--hover-ease), background-color var(--hover-duration) var(--hover-ease); }
+.hourly-item:hover { transform: translateY(var(--hover-lift)); background: linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)), var(--glass-flat); box-shadow: 0 10px 20px rgba(126, 100, 74, 0.15); }
 .hourly-item small { color: var(--muted); font-size: 11px; }
 .detail-attribution { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
 .detail-attribution a, .history-detail-event a { color: var(--coral-deep); text-decoration: underline; text-underline-offset: 3px; }
 .history-detail-list { display: grid; gap: 14px; }
 .history-detail-list > h3 { margin: 10px 0 0; font-size: 16px; }
-.history-detail-event { border: 1px solid var(--glass-border); border-radius: 18px; padding: 20px; background: var(--glass-flat); }
+.history-detail-event { border: 1px solid var(--glass-border); border-radius: 18px; padding: 20px; background: var(--glass-flat); transition: transform var(--hover-duration) var(--hover-ease), box-shadow var(--hover-duration) var(--hover-ease), background-color var(--hover-duration) var(--hover-ease); }
+.history-detail-event:hover { transform: translateY(var(--hover-lift)); background: linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)), var(--glass-flat); box-shadow: 0 14px 28px rgba(126, 100, 74, 0.16); }
+:root[data-theme="dark"] .history-detail-event:hover { box-shadow: 0 14px 30px rgba(0, 0, 0, 0.44); }
 .history-detail-event.is-selected { outline: 2px solid var(--sky-deep); outline-offset: -2px; }
 .history-detail-event small { color: var(--muted); }
 .history-detail-event h3 { margin: 10px 0; font-size: 19px; line-height: 1.5; }
@@ -2180,7 +2587,8 @@ dialog[open] { background: var(--menu-bg); box-shadow: var(--glass-shadow); tran
 .history-detail-event p { margin: 10px 0 16px; font-size: 15px; line-height: 1.95; overflow-wrap: anywhere; }
 .history-detail-event .detail-toolbar { font-size: 13px; }
 .ai-presets { display: flex; flex-wrap: wrap; gap: 8px; }
-.ai-presets button { min-height: 32px; border: 1px solid var(--glass-border); border-radius: 20px; padding: 4px 12px; background: var(--glass-flat); color: var(--ink); }
+.ai-presets button { min-height: 32px; border: 1px solid var(--glass-border); border-radius: 20px; padding: 4px 12px; background: var(--glass-flat); color: var(--ink); cursor: pointer; transition: transform var(--hover-duration) var(--hover-ease), background-color var(--hover-duration) var(--hover-ease), box-shadow var(--hover-duration) var(--hover-ease); }
+.ai-presets button:hover { transform: translateY(var(--hover-lift)); background: linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)), var(--glass-flat); box-shadow: 0 8px 18px rgba(126, 100, 74, 0.14); }
 .ai-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .dialog-card .ai-options label { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.6; }
 .dialog-card .ai-options input { width: 16px; min-height: 16px; height: 16px; flex: 0 0 16px; margin: 0; padding: 0; accent-color: var(--coral-deep); }
@@ -2206,6 +2614,220 @@ dialog[open] { background: var(--menu-bg); box-shadow: var(--glass-shadow); tran
   to { opacity: 1; }
 }
 
+/* ---------- 03. 磁吸按钮（Magnetic Button） ---------- */
+
+.is-magnetic {
+  translate: var(--mag-x, 0px) var(--mag-y, 0px);
+}
+
+.is-magnetic.is-magnetic-active {
+  transition-duration: var(--hover-duration), 65ms, var(--hover-duration), var(--hover-duration), var(--hover-duration), var(--hover-duration);
+  transition-timing-function: var(--hover-ease), ease-out, var(--hover-ease), var(--hover-ease), var(--hover-ease), var(--hover-ease);
+}
+
+/* ---------- 04. 自定义光标（Custom Cursor） ---------- */
+
+html.has-custom-cursor,
+html.has-custom-cursor * {
+  cursor: none !important;
+}
+
+html.has-custom-cursor input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="button"]):not([type="submit"]),
+html.has-custom-cursor textarea,
+html.has-custom-cursor [contenteditable="true"] {
+  cursor: text !important;
+}
+
+.custom-cursor {
+  position: fixed;
+  inset: auto;
+  top: 0;
+  left: 0;
+  z-index: 2147483647;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+  transition: opacity 160ms ease-out;
+}
+
+.custom-cursor.is-visible {
+  opacity: 1;
+}
+
+.custom-cursor-dot,
+.custom-cursor-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* 默认：12px 主题色圆点 */
+.custom-cursor-dot {
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  background: var(--cursor-color);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--cursor-color) 42%, transparent);
+  transform: scale(1);
+  opacity: 1;
+  transition:
+    transform 190ms var(--ease-soft),
+    opacity 160ms ease-out,
+    background-color 200ms ease;
+}
+
+/* 悬停链接或按钮：放大到 48px 半透明圆环，不遮挡文字 */
+.custom-cursor-ring {
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border: 1.5px solid color-mix(in srgb, var(--cursor-color) 64%, transparent);
+  background: color-mix(in srgb, var(--cursor-color) 14%, transparent);
+  transform: scale(0.25);
+  opacity: 0;
+  transition:
+    transform 220ms var(--ease-soft),
+    opacity 180ms ease-out,
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+.custom-cursor[data-state="hover"] .custom-cursor-dot {
+  transform: scale(0);
+  opacity: 0;
+}
+
+.custom-cursor[data-state="hover"] .custom-cursor-ring {
+  transform: scale(1);
+  opacity: 1;
+}
+
+.custom-cursor[data-state="text"] .custom-cursor-dot,
+.custom-cursor[data-state="text"] .custom-cursor-ring {
+  opacity: 0;
+  transform: scale(0.4);
+}
+
+.custom-cursor[data-pressed="true"][data-state="default"] .custom-cursor-dot {
+  transform: scale(0.78);
+}
+
+.custom-cursor[data-pressed="true"][data-state="hover"] .custom-cursor-ring {
+  transform: scale(0.86);
+}
+
+/* ---------- 07. 滚动渐显（Scroll Reveal） ---------- */
+
+html.has-scroll-reveal [data-reveal="pending"] {
+  opacity: 0;
+  transform: translateY(24px);
+}
+
+html.has-scroll-reveal [data-reveal="visible"] {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 400ms cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms),
+    transform 400ms cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms);
+}
+
+/* ---------- 10. 回到顶部（Back to Top） ---------- */
+
+.back-to-top {
+  position: fixed;
+  right: 22px;
+  bottom: 24px;
+  z-index: 120;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  background: var(--glass-flat);
+  color: var(--ink);
+  box-shadow: var(--glass-shadow), var(--glass-inner);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(14px) scale(0.88);
+  transition:
+    transform var(--hover-duration) var(--hover-ease),
+    translate 360ms cubic-bezier(0.22, 1.4, 0.36, 1),
+    opacity 220ms ease-out,
+    box-shadow var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    color var(--hover-duration) var(--hover-ease);
+}
+
+.back-to-top.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.back-to-top.is-visible:hover {
+  transform: translateY(var(--hover-lift));
+  color: var(--cursor-color);
+  background:
+    linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)),
+    var(--glass-flat);
+  box-shadow:
+    0 24px 52px rgba(126, 100, 74, 0.24),
+    0 5px 14px rgba(126, 100, 74, 0.12),
+    var(--glass-inner);
+}
+
+:root[data-theme="dark"] .back-to-top.is-visible:hover {
+  box-shadow:
+    0 26px 56px rgba(0, 0, 0, 0.56),
+    0 6px 14px rgba(0, 0, 0, 0.36),
+    var(--glass-inner);
+}
+
+.back-to-top-ring {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.back-to-top-track {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 2;
+}
+
+.back-to-top-progress {
+  fill: none;
+  stroke: var(--cursor-color);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  opacity: 0.82;
+}
+
+.back-to-top-arrow {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* 动画作用于弹窗自身，内部表单保持静止，避免缩放时产生临时滚动区。 */
 html:has(dialog[open]) {
   overflow-y: hidden;
@@ -2223,6 +2845,18 @@ html:has(dialog[open]) {
 
   .aurora {
     animation: none !important;
+  }
+
+  .custom-cursor,
+  .card-spotlight,
+  .card-spotlight-border,
+  .shortcut-card::before {
+    display: none !important;
+  }
+
+  html.has-scroll-reveal [data-reveal="pending"] {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 
@@ -2315,6 +2949,42 @@ html:has(dialog[open]) {
   .toolbar {
     align-items: stretch;
     flex-direction: column;
+    top: 10px;
+    margin: 0 -6px 14px;
+    padding: 8px 6px;
+  }
+
+  .toolbar.is-stuck {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin: 0 50px 14px 0;
+    padding: 7px 10px;
+    border-radius: 18px;
+  }
+
+  .toolbar.is-stuck .toolbar-nav {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .toolbar.is-stuck .tabs {
+    flex-wrap: nowrap;
+  }
+
+  .toolbar.is-stuck .tabs button,
+  .toolbar.is-stuck .sticky-search-button {
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 0 11px;
+    font-size: 13.5px;
+  }
+
+  .toolbar.is-stuck .actions {
+    display: none;
   }
 
   .actions {
@@ -2368,6 +3038,13 @@ html:has(dialog[open]) {
     width: 40px;
     height: 40px;
   }
+
+  .back-to-top {
+    right: 14px;
+    bottom: 18px;
+    width: 40px;
+    height: 40px;
+  }
 }
 
 /* ==========================================================================
@@ -2381,6 +3058,10 @@ html:has(dialog[open]) {
     --scene-duration: 320ms;
     --scene-stagger: 28ms;
     --scene-distance: 9px;
+  }
+
+  .custom-cursor {
+    display: none !important;
   }
 
   dialog::backdrop {
@@ -2397,6 +3078,8 @@ html:has(dialog[open]) {
   .shortcut-card,
   .dialog-card,
   .page-control,
+  .back-to-top,
+  .toolbar.is-stuck,
   .settings-value,
   .quote-refresh,
   .engine-menu,
@@ -2406,7 +3089,8 @@ html:has(dialog[open]) {
   }
 
   .glass-card,
-  .dialog-card {
+  .dialog-card,
+  .toolbar.is-stuck {
     background: var(--glass-solid);
   }
 
@@ -2419,6 +3103,7 @@ html:has(dialog[open]) {
   }
 
   .page-control,
+  .back-to-top,
   .settings-value,
   .quote-refresh {
     background: var(--glass-solid-soft);
@@ -2454,8 +3139,39 @@ html:has(dialog[open]) {
 
 /* 触摸设备没有真正的 hover：避免点一下之后卡片卡在「悬浮」状态 */
 @media (hover: none) {
-  .shortcut-card:hover {
+  .custom-cursor,
+  .card-spotlight,
+  .card-spotlight-border,
+  .shortcut-card::before {
+    display: none !important;
+  }
+
+  .is-magnetic {
+    translate: 0 0 !important;
+  }
+
+  .shortcut-card:hover,
+  .weather-panel:hover,
+  .today-history-panel:hover,
+  .forecast-day:hover,
+  .hourly-item:hover,
+  .history-detail-event:hover {
     transform: none;
+  }
+
+  .shortcut-card:hover {
+    background: var(--glass-solid-soft);
+  }
+
+  .shortcut-card.is-pinned:hover {
+    background:
+      linear-gradient(142deg, rgba(237, 217, 163, 0.4), rgba(255, 255, 255, 0.28)),
+      var(--glass-solid-soft);
+  }
+
+  .weather-panel:hover,
+  .today-history-panel:hover {
+    background: var(--glass-solid);
   }
 
   .shortcut-card:hover::after {
@@ -2476,16 +3192,27 @@ html:has(dialog[open]) {
   }
 
   .engine-select-button:hover,
+  .engine-select.is-open .engine-option:hover,
+  .history-item button:hover,
   .search-input-wrap input:focus,
   .tabs button:hover,
   .actions button:hover,
+  .import-button:hover,
+  .sticky-search-button:hover,
   .sync-panel button:hover,
   .weather-refresh:hover,
   .icon-button:hover,
   .search-button:hover,
   .primary-button:hover,
   .page-control:hover,
+  .back-to-top.is-visible:hover,
   .settings-value:hover,
+  .card-detail-button:hover,
+  .history-event-button:hover,
+  .city-search button:hover,
+  .detail-toolbar button:hover,
+  .city-results button:hover,
+  .ai-presets button:hover,
   .quote-refresh:hover {
     transform: none;
   }
@@ -2498,12 +3225,14 @@ html:has(dialog[open]) {
   .tabs button:active,
   .actions button:active,
   .import-button:active,
+  .sticky-search-button:active,
   .sync-panel button:active,
   .weather-refresh:active,
   .icon-button:active,
   .dialog-actions button:active,
   .quote-refresh:active,
   .page-control:active,
+  .back-to-top:active,
   .settings-value:active {
     transform: scale(0.95);
   }
