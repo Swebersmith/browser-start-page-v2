@@ -105,8 +105,6 @@ const elements = {
   saveEngineButton: document.querySelector("#saveEngineButton"),
   closeEngineDialogButton: document.querySelector("#closeEngineDialogButton"),
   cancelEngineDialogButton: document.querySelector("#cancelEngineDialogButton"),
-  customCursorToggle: document.querySelector("#customCursorToggle"),
-  customCursorToggleText: document.querySelector("#customCursorToggleText"),
 };
 
 let motion = null;
@@ -292,7 +290,6 @@ document.querySelectorAll("dialog").forEach((dialog) => {
     dialog.classList.remove("is-closing");
     if (state?.opener?.isConnected) state.opener.focus({ preventScroll: true });
     dialogScenes.delete(dialog);
-    motion?.onDialogClose();
   });
 });
 
@@ -1405,6 +1402,7 @@ function renderShortcuts({ animate = false, reveal = false } = {}) {
 
   if (previous) animateShortcutScene(previous);
   if (reveal) motion?.observeRevealGroup(elements.shortcutGrid.querySelectorAll(".shortcut-card"));
+  motion?.invalidateSpotlight();
 }
 
 function render() {
@@ -1653,26 +1651,7 @@ elements.addEngineRowButton.addEventListener("click", () => {
 elements.closeEngineDialogButton.addEventListener("click", closeEngineDialog);
 elements.cancelEngineDialogButton.addEventListener("click", closeEngineDialog);
 
-function renderCustomCursorSetting() {
-  if (!elements.customCursorToggle || !motion) return;
-  const supported = motion.isCustomCursorSupported();
-  const enabled = supported && motion.isCustomCursorEnabled();
-  elements.customCursorToggle.disabled = !supported;
-  elements.customCursorToggle.setAttribute("aria-checked", String(enabled));
-  if (elements.customCursorToggleText) {
-    elements.customCursorToggleText.textContent = !supported ? "触屏自动关闭" : enabled ? "已开启" : "已关闭";
-  }
-}
-
-elements.customCursorToggle?.addEventListener("click", () => {
-  if (!motion || !motion.isCustomCursorSupported()) return;
-  motion.setCustomCursorEnabled(!motion.isCustomCursorEnabled());
-  renderCustomCursorSetting();
-});
-
 motion = initMotion();
-renderCustomCursorSetting();
-window.matchMedia("(hover: hover) and (pointer: fine)").addEventListener("change", renderCustomCursorSetting);
 
 applySiteName(loadSiteName());
 renderSearchTarget();

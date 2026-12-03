@@ -68,7 +68,7 @@
   --hover-duration: 150ms;
   --hover-ease: ease-out;
   --hover-darken-tint: rgba(59, 57, 54, 0.08);
-  --cursor-color: var(--coral-deep);
+  --accent-color: var(--coral-deep);
   --spotlight-surface: rgba(224, 134, 111, 0.13);
   --spotlight-border: rgba(207, 106, 82, 0.52);
   --spotlight-border-mid: rgba(237, 217, 163, 0.32);
@@ -121,7 +121,7 @@
     0 24px 56px rgba(0, 0, 0, 0.44);
 
   --hover-darken-tint: rgba(0, 0, 0, 0.16);
-  --cursor-color: var(--coral);
+  --accent-color: var(--coral);
   --spotlight-surface: rgba(255, 255, 255, 0.15);
   --spotlight-border: rgba(255, 255, 255, 0.78);
   --spotlight-border-mid: rgba(229, 160, 140, 0.44);
@@ -606,25 +606,6 @@ button {
   box-shadow:
     0 12px 24px rgba(0, 0, 0, 0.42),
     var(--glass-inner);
-}
-
-.settings-toggle::before {
-  content: "";
-  width: 9px;
-  height: 9px;
-  flex: 0 0 9px;
-  border-radius: 50%;
-  background: var(--faint);
-  transition: background-color var(--hover-duration) var(--hover-ease), transform var(--hover-duration) var(--hover-ease);
-}
-
-.settings-toggle[aria-checked="true"]::before {
-  background: var(--coral-deep);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--coral) 28%, transparent);
-}
-
-:root[data-theme="dark"] .settings-toggle[aria-checked="true"]::before {
-  background: var(--coral);
 }
 
 .settings-row select {
@@ -1629,7 +1610,6 @@ button {
   box-shadow: var(--glass-shadow), var(--glass-inner);
   overflow: hidden;
   cursor: pointer;
-  will-change: transform;
   transition:
     transform var(--hover-duration) var(--hover-ease),
     box-shadow var(--hover-duration) var(--hover-ease),
@@ -1638,8 +1618,7 @@ button {
 }
 
 /* 05. 光标聚光灯：半径 240px 照亮光圈范围内卡片的边框 */
-.shortcut-card::before,
-.glass-card > .card-spotlight-border {
+.shortcut-card::before {
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -1666,8 +1645,7 @@ button {
 }
 
 /* 05. 光标聚光灯：卡片表面半径 240px、透明度 15% 的径向渐变光圈 */
-.card-spotlight,
-.glass-card > .card-spotlight {
+.card-spotlight {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -1683,9 +1661,7 @@ button {
 }
 
 .shortcut-card[data-spot="on"]::before,
-.shortcut-card[data-spot="on"] > .card-spotlight,
-.glass-card[data-spot="on"] > .card-spotlight,
-.glass-card[data-spot="on"] > .card-spotlight-border {
+.shortcut-card[data-spot="on"] > .card-spotlight {
   opacity: 1;
 }
 
@@ -1749,8 +1725,7 @@ button {
     var(--glass-flat);
 }
 
-.shortcut-card.is-tilting,
-.glass-card.is-tilting {
+.shortcut-card.is-tilting {
   transition:
     transform 75ms ease-out,
     box-shadow var(--hover-duration) var(--hover-ease),
@@ -1926,9 +1901,7 @@ button {
   min-width: 0;
   border-radius: var(--radius-card);
   padding: 20px;
-  overflow: hidden;
   cursor: pointer;
-  will-change: transform;
   transition:
     transform var(--hover-duration) var(--hover-ease),
     box-shadow var(--hover-duration) var(--hover-ease),
@@ -1938,11 +1911,7 @@ button {
 
 .weather-panel:hover,
 .today-history-panel:hover {
-  transform:
-    perspective(1050px)
-    rotateX(var(--tilt-x, 0deg))
-    rotateY(var(--tilt-y, 0deg))
-    translateY(var(--hover-lift));
+  transform: translateY(var(--hover-lift));
   background:
     linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)),
     var(--glass-bg);
@@ -2625,106 +2594,6 @@ dialog[open] { background: var(--menu-bg); box-shadow: var(--glass-shadow); tran
   transition-timing-function: var(--hover-ease), ease-out, var(--hover-ease), var(--hover-ease), var(--hover-ease), var(--hover-ease);
 }
 
-/* ---------- 04. 自定义光标（Custom Cursor） ---------- */
-
-html.has-custom-cursor,
-html.has-custom-cursor * {
-  cursor: none !important;
-}
-
-html.has-custom-cursor input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="button"]):not([type="submit"]),
-html.has-custom-cursor textarea,
-html.has-custom-cursor [contenteditable="true"] {
-  cursor: text !important;
-}
-
-.custom-cursor {
-  position: fixed;
-  inset: auto;
-  top: 0;
-  left: 0;
-  z-index: 2147483647;
-  width: 0;
-  height: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  overflow: visible;
-  pointer-events: none;
-  opacity: 0;
-  will-change: transform;
-  transition: opacity 160ms ease-out;
-}
-
-.custom-cursor.is-visible {
-  opacity: 1;
-}
-
-.custom-cursor-dot,
-.custom-cursor-ring {
-  position: absolute;
-  top: 0;
-  left: 0;
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-/* 默认：12px 主题色圆点 */
-.custom-cursor-dot {
-  width: 12px;
-  height: 12px;
-  margin: -6px 0 0 -6px;
-  background: var(--cursor-color);
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--cursor-color) 42%, transparent);
-  transform: scale(1);
-  opacity: 1;
-  transition:
-    transform 190ms var(--ease-soft),
-    opacity 160ms ease-out,
-    background-color 200ms ease;
-}
-
-/* 悬停链接或按钮：放大到 48px 半透明圆环，不遮挡文字 */
-.custom-cursor-ring {
-  width: 48px;
-  height: 48px;
-  margin: -24px 0 0 -24px;
-  border: 1.5px solid color-mix(in srgb, var(--cursor-color) 64%, transparent);
-  background: color-mix(in srgb, var(--cursor-color) 14%, transparent);
-  transform: scale(0.25);
-  opacity: 0;
-  transition:
-    transform 220ms var(--ease-soft),
-    opacity 180ms ease-out,
-    border-color 200ms ease,
-    background-color 200ms ease;
-}
-
-.custom-cursor[data-state="hover"] .custom-cursor-dot {
-  transform: scale(0);
-  opacity: 0;
-}
-
-.custom-cursor[data-state="hover"] .custom-cursor-ring {
-  transform: scale(1);
-  opacity: 1;
-}
-
-.custom-cursor[data-state="text"] .custom-cursor-dot,
-.custom-cursor[data-state="text"] .custom-cursor-ring {
-  opacity: 0;
-  transform: scale(0.4);
-}
-
-.custom-cursor[data-pressed="true"][data-state="default"] .custom-cursor-dot {
-  transform: scale(0.78);
-}
-
-.custom-cursor[data-pressed="true"][data-state="hover"] .custom-cursor-ring {
-  transform: scale(0.86);
-}
-
 /* ---------- 07. 滚动渐显（Scroll Reveal） ---------- */
 
 html.has-scroll-reveal [data-reveal="pending"] {
@@ -2778,7 +2647,7 @@ html.has-scroll-reveal [data-reveal="visible"] {
 
 .back-to-top.is-visible:hover {
   transform: translateY(var(--hover-lift));
-  color: var(--cursor-color);
+  color: var(--accent-color);
   background:
     linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)),
     var(--glass-flat);
@@ -2812,7 +2681,7 @@ html.has-scroll-reveal [data-reveal="visible"] {
 
 .back-to-top-progress {
   fill: none;
-  stroke: var(--cursor-color);
+  stroke: var(--accent-color);
   stroke-width: 2.2;
   stroke-linecap: round;
   opacity: 0.82;
@@ -2847,9 +2716,7 @@ html:has(dialog[open]) {
     animation: none !important;
   }
 
-  .custom-cursor,
   .card-spotlight,
-  .card-spotlight-border,
   .shortcut-card::before {
     display: none !important;
   }
@@ -3060,10 +2927,6 @@ html:has(dialog[open]) {
     --scene-distance: 9px;
   }
 
-  .custom-cursor {
-    display: none !important;
-  }
-
   dialog::backdrop {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -3139,9 +3002,7 @@ html:has(dialog[open]) {
 
 /* 触摸设备没有真正的 hover：避免点一下之后卡片卡在「悬浮」状态 */
 @media (hover: none) {
-  .custom-cursor,
   .card-spotlight,
-  .card-spotlight-border,
   .shortcut-card::before {
     display: none !important;
   }

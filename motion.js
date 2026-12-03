@@ -1,11 +1,9 @@
 /* ==========================================================================
    UI 动效与交互增强模块
-   包含：自定义光标、光标聚光灯、3D 倾斜卡片、磁吸按钮、
+   包含：光标聚光灯（快捷方式网格，带布局缓存）、3D 倾斜卡片、磁吸按钮、
          滚动渐显、导航吸顶、平滑滚动、回到顶部与下拉菜单交错动效。
-   所有持续指针效果均在触屏 / coarse pointer 与 prefers-reduced-motion 下自动停用。
+   已保留系统原生光标以确保指针零延迟；持续指针动效在触屏与减动效模式下自动停用。
    ========================================================================== */
-
-const CUSTOM_CURSOR_KEY = "browser-launchpad-custom-cursor-v1";
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -21,462 +19,227 @@ export function smoothScrollTo(top = 0) {
   });
 }
 
-/* ---------- 04. 自定义光标（Custom Cursor） ---------- */
+/* ---------- 05. 光标聚光灯（Cursor Spotlight · 仅快捷方式网格，带 rect 缓存） ---------- */
 
-function createCustomCursor() {
-  const INTERACTIVE_SELECTOR = [
-    "a",
-    "button",
-    "[role='button']",
-    "[role='option']",
-    "summary",
-    "select",
-    "label.import-button",
-    "label.sync-visibility-toggle",
-    ".ai-options label",
-    ".shortcut-card",
-    ".weather-panel",
-    ".today-history-panel",
-  ].join(", ");
+function initCursorSpotlight() {
+  const grid = document.querySelector("#shortcutGrid");
+  if (!grid) return;
 
-  const TEXT_INPUT_SELECTOR = [
-    "input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='file']):not([type='button']):not([type='submit'])",
-    "textarea",
-    "[contenteditable='true']",
-  ].join(", ");
-
-  const supportsPopover = typeof HTMLElement.prototype.showPopover === "function";
-
-  let userEnabled = readCursorPreference();
-  let touchSuppressed = false;
-  let visible = false;
-  let targetX = -100;
-  let targetY = -100;
-  let currentX = -100;
-  let currentY = -100;
+  const RADIUS_BUFFER = 250;
+  const litCards = new Set();
+  let cachedCards = [];
+  let cacheDirty = true;
+  let pointerX = 0;
+  let pointerY = 0;
+  let lastPaintX = -9999;
+  let lastPaintY = -9999;
   let rafId = 0;
+  let inside = false;
 
-  const cursorEl = document.createElement("div");
-  cursorEl.className = "custom-cursor";
-  cursorEl.setAttribute("aria-hidden", "true");
-  cursorEl.dataset.state = "default";
-  if (supportsPopover) {
-    cursorEl.setAttribute("popover", "manual");
+  function invalidateCache() {
+    cacheDirty = true;
   }
-  cursorEl.innerHTML =
-    '<span class="custom-cursor-ring"></span><span class="custom-cursor-dot"></span>';
-  document.body.append(cursorEl);
 
-  function readCursorPreference() {
-    try {
-      return localStorage.getItem(CUSTOM_CURSOR_KEY) !== "0";
-    } catch {
-      return true;
+  function refreshCache() {
+    cachedCards = Array.from(grid.querySelectorAll(".shortcut-card")).map((card) => ({
+      card,
+      rect: card.getBoundingClientRect(),
+    }));
+    cacheDirty = false;
+  }
+
+  function clearLit() {
+    litCards.forEach((card) => {
+      card.removeAttribute("data-spot");
+    });
+    litCards.clear();
+    lastPaintX = -9999;
+    lastPaintY = -9999;
+  }
+
+  function updateFrame() {
+    rafId = 0;
+    if (!inside || !allowPointerEffects()) {
+      clearLit();
+      return;
     }
-  }
 
-  function writeCursorPreference(enabled) {
-    try {
-      localStorage.setItem(CUSTOM_CURSOR_KEY, enabled ? "1" : "0");
-    } catch {
-      // 存储不可用时仅在当前会话生效。
-    }
-  }
+    if (Math.hypot(pointerX - lastPaintX, pointerY - lastPaintY) < 2) return;
+    lastPaintX = pointerX;
+    lastPaintY = pointerY;
 
-  function hasOpenDialog() {
-    return Boolean(document.querySelector("dialog[open]"));
-  }
+    if (cacheDirty) refreshCache();
 
-  function shouldBeActive() {
-    if (!userEnabled || touchSuppressed || !allowPointerEffects()) return false;
-    if (!supportsPopover && hasOpenDialog()) return false;
-    return true;
-  }
+    const nextLit = new Set();
 
-  function promoteLayer() {
-    if (!supportsPopover || !cursorEl.isConnected) return;
-    if (!shouldBeActive() || !visible) return;
-    try {
-      if (cursorEl.matches(":popover-open")) {
-        cursorEl.hidePopover();
+    for (let i = 0; i < cachedCards.length; i += 1) {
+      const { card, rect } = cachedCards[i];
+      const nearestX = Math.max(rect.left, Math.min(pointerX, rect.right));
+      const nearestY = Math.max(rect.top, Math.min(pointerY, rect.bottom));
+      const dist = Math.hypot(pointerX - nearestX, pointerY - nearestY);
+
+      if (dist <= RADIUS_BUFFER) {
+        card.style.setProperty("--spot-x", `${(pointerX - rect.left).toFixed(0)}px`);
+        card.style.setProperty("--spot-y", `${(pointerY - rect.top).toFixed(0)}px`);
+        card.setAttribute("data-spot", "on");
+        nextLit.add(card);
+      } else if (litCards.has(card)) {
+        card.removeAttribute("data-spot");
       }
-      cursorEl.showPopover();
-    } catch {
-      // 忽略不支持或不可见时的 top-layer 切换异常。
     }
+
+    litCards.forEach((card) => {
+      if (!nextLit.has(card)) card.removeAttribute("data-spot");
+    });
+    litCards.clear();
+    nextLit.forEach((card) => litCards.add(card));
   }
 
-  function hidePopoverSafe() {
-    if (!supportsPopover) return;
-    try {
-      if (cursorEl.matches(":popover-open")) {
-        cursorEl.hidePopover();
+  grid.addEventListener(
+    "pointerenter",
+    (event) => {
+      if (event.pointerType !== "mouse" || !allowPointerEffects()) return;
+      inside = true;
+      invalidateCache();
+    },
+    { passive: true },
+  );
+
+  grid.addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.pointerType !== "mouse" || !allowPointerEffects()) return;
+      inside = true;
+      pointerX = event.clientX;
+      pointerY = event.clientY;
+      if (!rafId) rafId = window.requestAnimationFrame(updateFrame);
+    },
+    { passive: true },
+  );
+
+  grid.addEventListener(
+    "pointerleave",
+    () => {
+      inside = false;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
       }
-    } catch {
-      // 忽略已关闭状态。
-    }
+      clearLit();
+    },
+    { passive: true },
+  );
+
+  window.addEventListener("scroll", invalidateCache, { passive: true });
+  window.addEventListener("resize", invalidateCache, { passive: true });
+  document.addEventListener("shortcutschange", () => {
+    invalidateCache();
+    clearLit();
+  });
+
+  const resetOnChange = () => {
+    if (!allowPointerEffects()) clearLit();
+  };
+  finePointer.addEventListener("change", resetOnChange);
+  reducedMotion.addEventListener("change", resetOnChange);
+
+  return { invalidateCache };
+}
+
+/* ---------- 06. 倾斜卡片（3D Tilt Card · 仅快捷方式网格，带单卡 rect 缓存） ---------- */
+
+function initTiltCards() {
+  const grid = document.querySelector("#shortcutGrid");
+  if (!grid) return;
+
+  const MAX_DEG = 5;
+  let activeCard = null;
+  let activeRect = null;
+  let rafId = 0;
+  let pendingEvent = null;
+
+  function resetCard(card) {
+    if (!card) return;
+    card.classList.remove("is-tilting");
+    card.style.removeProperty("--tilt-x");
+    card.style.removeProperty("--tilt-y");
   }
 
-  function syncBodyClass() {
-    const active = shouldBeActive() && visible;
-    document.documentElement.classList.toggle("has-custom-cursor", active);
-    cursorEl.classList.toggle("is-visible", active);
-    if (active) {
-      promoteLayer();
-    } else {
-      hidePopoverSafe();
-    }
-  }
-
-  function updateHoverState(target) {
-    if (!(target instanceof Element)) {
-      cursorEl.dataset.state = "default";
+  function applyTilt() {
+    rafId = 0;
+    const event = pendingEvent;
+    pendingEvent = null;
+    if (!event || !allowPointerEffects()) {
+      resetCard(activeCard);
+      activeCard = null;
+      activeRect = null;
       return;
     }
-    if (target.closest(TEXT_INPUT_SELECTOR)) {
-      cursorEl.dataset.state = "text";
+
+    const card = event.target instanceof Element ? event.target.closest(".shortcut-card") : null;
+    if (!card || !grid.contains(card) || card.classList.contains("is-dragging")) {
+      resetCard(activeCard);
+      activeCard = null;
+      activeRect = null;
       return;
     }
-    const interactive = target.closest(INTERACTIVE_SELECTOR);
-    if (interactive && !interactive.matches(":disabled") && !interactive.closest("[aria-disabled='true']")) {
-      cursorEl.dataset.state = "hover";
-      return;
+
+    if (activeCard !== card) {
+      resetCard(activeCard);
+      activeCard = card;
+      activeRect = card.getBoundingClientRect();
     }
-    cursorEl.dataset.state = "default";
+
+    if (!activeRect || !activeRect.width || !activeRect.height) return;
+    const nx = Math.max(-1, Math.min(1, ((event.clientX - activeRect.left) / activeRect.width) * 2 - 1));
+    const ny = Math.max(-1, Math.min(1, ((event.clientY - activeRect.top) / activeRect.height) * 2 - 1));
+
+    card.classList.add("is-tilting");
+    card.style.setProperty("--tilt-x", `${(-ny * MAX_DEG).toFixed(2)}deg`);
+    card.style.setProperty("--tilt-y", `${(nx * MAX_DEG).toFixed(2)}deg`);
   }
 
-  function tick() {
-    const dx = targetX - currentX;
-    const dy = targetY - currentY;
-    if (Math.abs(dx) < 0.15 && Math.abs(dy) < 0.15) {
-      currentX = targetX;
-      currentY = targetY;
-      cursorEl.style.transform = `translate3d(${currentX}px, ${currentY}px, 0)`;
-      rafId = 0;
-      return;
-    }
-    currentX += dx * 0.24;
-    currentY += dy * 0.24;
-    cursorEl.style.transform = `translate3d(${currentX.toFixed(2)}px, ${currentY.toFixed(2)}px, 0)`;
-    rafId = window.requestAnimationFrame(tick);
-  }
+  grid.addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.pointerType !== "mouse" || !allowPointerEffects()) return;
+      pendingEvent = event;
+      if (!rafId) rafId = window.requestAnimationFrame(applyTilt);
+    },
+    { passive: true },
+  );
 
-  function scheduleTick() {
-    if (!rafId) rafId = window.requestAnimationFrame(tick);
-  }
-
-  function deactivate() {
-    visible = false;
-    cursorEl.dataset.pressed = "false";
+  const clearActive = () => {
+    pendingEvent = null;
     if (rafId) {
       window.cancelAnimationFrame(rafId);
       rafId = 0;
     }
-    syncBodyClass();
-  }
-
-  document.addEventListener(
-    "pointermove",
-    (event) => {
-      if (event.pointerType !== "mouse") {
-        touchSuppressed = true;
-        deactivate();
-        return;
-      }
-      if (touchSuppressed) touchSuppressed = false;
-      if (!shouldBeActive()) {
-        if (visible) deactivate();
-        return;
-      }
-
-      targetX = event.clientX;
-      targetY = event.clientY;
-      if (!visible) {
-        currentX = targetX;
-        currentY = targetY;
-        cursorEl.style.transform = `translate3d(${currentX}px, ${currentY}px, 0)`;
-        visible = true;
-        syncBodyClass();
-      }
-      updateHoverState(event.target);
-      scheduleTick();
-    },
-    { passive: true },
-  );
-
-  document.addEventListener(
-    "pointerdown",
-    (event) => {
-      if (event.pointerType !== "mouse") {
-        touchSuppressed = true;
-        deactivate();
-        return;
-      }
-      if (!shouldBeActive() || !visible) return;
-      cursorEl.dataset.pressed = "true";
-    },
-    { passive: true },
-  );
-
-  const releasePress = () => {
-    cursorEl.dataset.pressed = "false";
+    resetCard(activeCard);
+    activeCard = null;
+    activeRect = null;
   };
-  document.addEventListener("pointerup", releasePress, { passive: true });
-  document.addEventListener("pointercancel", releasePress, { passive: true });
 
-  document.documentElement.addEventListener("mouseleave", deactivate);
-  window.addEventListener("blur", deactivate);
+  grid.addEventListener("pointerleave", clearActive, { passive: true });
+  grid.addEventListener("dragstart", clearActive, { passive: true });
+  window.addEventListener("scroll", () => { activeRect = null; if (activeCard) activeRect = activeCard.getBoundingClientRect(); }, { passive: true });
 
-  const handleCapabilityChange = () => {
-    if (!shouldBeActive()) deactivate();
-    else syncBodyClass();
+  const resetOnChange = () => {
+    if (!allowPointerEffects()) clearActive();
   };
-  finePointer.addEventListener("change", handleCapabilityChange);
-  reducedMotion.addEventListener("change", handleCapabilityChange);
-
-  return {
-    isEnabled() {
-      return userEnabled;
-    },
-    isSupported() {
-      return finePointer.matches;
-    },
-    setEnabled(enabled) {
-      userEnabled = Boolean(enabled);
-      writeCursorPreference(userEnabled);
-      if (!userEnabled) {
-        deactivate();
-      } else {
-        if (targetX >= 0 && targetY >= 0 && allowPointerEffects() && !touchSuppressed) {
-          currentX = targetX;
-          currentY = targetY;
-          cursorEl.style.transform = `translate3d(${currentX}px, ${currentY}px, 0)`;
-          visible = true;
-        }
-        syncBodyClass();
-      }
-    },
-    onDialogOpen() {
-      if (!supportsPopover) {
-        syncBodyClass();
-        return;
-      }
-      promoteLayer();
-    },
-    onDialogClose() {
-      if (!supportsPopover) {
-        syncBodyClass();
-        return;
-      }
-      promoteLayer();
-    },
-  };
-}
-
-/* ---------- 05. 光标聚光灯（Cursor Spotlight） ---------- */
-
-function initCursorSpotlight() {
-  const containers = [
-    { el: document.querySelector("#shortcutGrid"), cardSelector: ".shortcut-card" },
-    { el: document.querySelector(".weather-stage"), cardSelector: ".glass-card" },
-  ].filter((item) => item.el);
-
-  const RADIUS_BUFFER = 280;
-
-  containers.forEach(({ el, cardSelector }) => {
-    const litCards = new Set();
-    let pointerX = 0;
-    let pointerY = 0;
-    let rafId = 0;
-    let inside = false;
-
-    function clearLit() {
-      litCards.forEach((card) => {
-        card.removeAttribute("data-spot");
-      });
-      litCards.clear();
-      el.removeAttribute("data-spot-active");
-    }
-
-    function updateFrame() {
-      rafId = 0;
-      if (!inside || !allowPointerEffects()) {
-        clearLit();
-        return;
-      }
-
-      const gridRect = el.getBoundingClientRect();
-      el.style.setProperty("--grid-spot-x", `${(pointerX - gridRect.left).toFixed(1)}px`);
-      el.style.setProperty("--grid-spot-y", `${(pointerY - gridRect.top).toFixed(1)}px`);
-      el.setAttribute("data-spot-active", "true");
-
-      const cards = el.querySelectorAll(cardSelector);
-      const nextLit = new Set();
-
-      cards.forEach((card) => {
-        const rect = card.getBoundingClientRect();
-        const nearestX = Math.max(rect.left, Math.min(pointerX, rect.right));
-        const nearestY = Math.max(rect.top, Math.min(pointerY, rect.bottom));
-        const dist = Math.hypot(pointerX - nearestX, pointerY - nearestY);
-
-        if (dist <= RADIUS_BUFFER) {
-          card.style.setProperty("--spot-x", `${(pointerX - rect.left).toFixed(1)}px`);
-          card.style.setProperty("--spot-y", `${(pointerY - rect.top).toFixed(1)}px`);
-          card.setAttribute("data-spot", "on");
-          nextLit.add(card);
-        } else if (litCards.has(card)) {
-          card.removeAttribute("data-spot");
-        }
-      });
-
-      litCards.forEach((card) => {
-        if (!nextLit.has(card)) card.removeAttribute("data-spot");
-      });
-      litCards.clear();
-      nextLit.forEach((card) => litCards.add(card));
-    }
-
-    el.addEventListener(
-      "pointermove",
-      (event) => {
-        if (event.pointerType !== "mouse" || !allowPointerEffects()) return;
-        inside = true;
-        pointerX = event.clientX;
-        pointerY = event.clientY;
-        if (!rafId) rafId = window.requestAnimationFrame(updateFrame);
-      },
-      { passive: true },
-    );
-
-    el.addEventListener(
-      "pointerleave",
-      () => {
-        inside = false;
-        if (rafId) {
-          window.cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
-        clearLit();
-      },
-      { passive: true },
-    );
-
-    const resetOnChange = () => {
-      if (!allowPointerEffects()) clearLit();
-    };
-    finePointer.addEventListener("change", resetOnChange);
-    reducedMotion.addEventListener("change", resetOnChange);
-  });
-}
-
-/* ---------- 06. 倾斜卡片（3D Tilt Card） ---------- */
-
-function initTiltCards() {
-  const zones = [
-    { el: document.querySelector("#shortcutGrid"), selector: ".shortcut-card", maxDeg: 5.5 },
-    { el: document.querySelector(".weather-stage"), selector: ".glass-card", maxDeg: 3.2 },
-  ].filter((item) => item.el);
-
-  zones.forEach(({ el, selector, maxDeg }) => {
-    let activeCard = null;
-    let rafId = 0;
-    let pendingEvent = null;
-
-    function resetCard(card) {
-      if (!card) return;
-      card.classList.remove("is-tilting");
-      card.style.removeProperty("--tilt-x");
-      card.style.removeProperty("--tilt-y");
-    }
-
-    function applyTilt() {
-      rafId = 0;
-      const event = pendingEvent;
-      pendingEvent = null;
-      if (!event || !allowPointerEffects()) {
-        resetCard(activeCard);
-        activeCard = null;
-        return;
-      }
-
-      const card = event.target instanceof Element ? event.target.closest(selector) : null;
-      if (!card || !el.contains(card) || card.classList.contains("is-dragging")) {
-        resetCard(activeCard);
-        activeCard = null;
-        return;
-      }
-
-      if (activeCard && activeCard !== card) {
-        resetCard(activeCard);
-      }
-      activeCard = card;
-
-      const rect = card.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const nx = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
-      const ny = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
-
-      const tiltX = (-ny * maxDeg).toFixed(2);
-      const tiltY = (nx * maxDeg).toFixed(2);
-
-      card.classList.add("is-tilting");
-      card.style.setProperty("--tilt-x", `${tiltX}deg`);
-      card.style.setProperty("--tilt-y", `${tiltY}deg`);
-    }
-
-    el.addEventListener(
-      "pointermove",
-      (event) => {
-        if (event.pointerType !== "mouse" || !allowPointerEffects()) return;
-        pendingEvent = event;
-        if (!rafId) rafId = window.requestAnimationFrame(applyTilt);
-      },
-      { passive: true },
-    );
-
-    el.addEventListener(
-      "pointerleave",
-      () => {
-        pendingEvent = null;
-        if (rafId) {
-          window.cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
-        resetCard(activeCard);
-        activeCard = null;
-      },
-      { passive: true },
-    );
-
-    el.addEventListener(
-      "dragstart",
-      () => {
-        resetCard(activeCard);
-        activeCard = null;
-      },
-      { passive: true },
-    );
-
-    const resetOnChange = () => {
-      if (!allowPointerEffects()) {
-        resetCard(activeCard);
-        activeCard = null;
-      }
-    };
-    finePointer.addEventListener("change", resetOnChange);
-    reducedMotion.addEventListener("change", resetOnChange);
-  });
+  finePointer.addEventListener("change", resetOnChange);
+  reducedMotion.addEventListener("change", resetOnChange);
 }
 
 /* ---------- 03. 磁吸按钮（Magnetic Button） ---------- */
 
 function initMagneticButtons() {
   const targets = [
-    { selector: ".page-control", strength: 0.32, maxOffset: 7 },
-    { selector: ".back-to-top", strength: 0.32, maxOffset: 7 },
-    { selector: ".search-button", strength: 0.2, maxOffset: 6 },
-    { selector: "#addShortcutButton", strength: 0.22, maxOffset: 5 },
-    { selector: "#aiOrganizeButton", strength: 0.22, maxOffset: 5 },
+    { selector: ".page-control", strength: 0.3, maxOffset: 6 },
+    { selector: ".back-to-top", strength: 0.3, maxOffset: 6 },
+    { selector: ".search-button", strength: 0.18, maxOffset: 5 },
+    { selector: "#addShortcutButton", strength: 0.2, maxOffset: 4.5 },
+    { selector: "#aiOrganizeButton", strength: 0.2, maxOffset: 4.5 },
   ];
 
   targets.forEach(({ selector, strength, maxOffset }) => {
@@ -485,11 +248,12 @@ function initMagneticButtons() {
       let rafId = 0;
       let nextX = 0;
       let nextY = 0;
+      let rect = null;
 
       const applyOffset = () => {
         rafId = 0;
-        button.style.setProperty("--mag-x", `${nextX.toFixed(2)}px`);
-        button.style.setProperty("--mag-y", `${nextY.toFixed(2)}px`);
+        button.style.setProperty("--mag-x", `${nextX.toFixed(1)}px`);
+        button.style.setProperty("--mag-y", `${nextY.toFixed(1)}px`);
       };
 
       const reset = () => {
@@ -497,16 +261,26 @@ function initMagneticButtons() {
           window.cancelAnimationFrame(rafId);
           rafId = 0;
         }
+        rect = null;
         button.classList.remove("is-magnetic-active");
         button.style.setProperty("--mag-x", "0px");
         button.style.setProperty("--mag-y", "0px");
       };
 
       button.addEventListener(
+        "pointerenter",
+        (event) => {
+          if (event.pointerType !== "mouse" || !allowPointerEffects() || button.disabled) return;
+          rect = button.getBoundingClientRect();
+        },
+        { passive: true },
+      );
+
+      button.addEventListener(
         "pointermove",
         (event) => {
           if (event.pointerType !== "mouse" || !allowPointerEffects() || button.disabled) return;
-          const rect = button.getBoundingClientRect();
+          if (!rect) rect = button.getBoundingClientRect();
           const dx = (event.clientX - (rect.left + rect.width / 2)) * strength;
           const dy = (event.clientY - (rect.top + rect.height / 2)) * strength;
           nextX = Math.max(-maxOffset, Math.min(maxOffset, dx));
@@ -541,7 +315,6 @@ function createScrollReveal() {
     node.style.setProperty("--reveal-delay", `${delayMs}ms`);
     node.dataset.reveal = "visible";
 
-    // 动画完成后清理 reveal 状态，避免影响后续 150ms 悬停反馈与 3D 倾斜。
     window.setTimeout(() => {
       if (node.dataset.reveal === "visible") {
         node.dataset.reveal = "done";
@@ -597,7 +370,6 @@ function createScrollReveal() {
     observers.add(observer);
     list.forEach((node) => {
       if (node.dataset.reveal === "pending") {
-        // 如果单个元素本身比容器还高导致 15% 阈值难以满足，直接兜底渐显。
         const viewportH = root ? root.clientHeight : window.innerHeight;
         if (viewportH > 0 && node.getBoundingClientRect().height > viewportH * 1.1) {
           revealNode(node, 0);
@@ -617,7 +389,6 @@ function createScrollReveal() {
     }
   });
 
-  // 页面主区域的底部玻璃卡默认走滚动渐显（同一组依次延迟 80ms）。
   const weatherCards = document.querySelectorAll(".weather-stage > .glass-card");
   if (weatherCards.length) {
     observeGroup(weatherCards);
@@ -750,7 +521,6 @@ function initBackToTopAndSmoothScroll() {
     update();
   }
 
-  // 天气详情里的 24 小时横向滚动条支持鼠标滚轮平滑横向滑动。
   document.addEventListener(
     "wheel",
     (event) => {
@@ -783,8 +553,7 @@ function staggerChildren(container, selector, stepMs = 24, maxIndex = 7) {
 /* ---------- 初始化入口 ---------- */
 
 export function initMotion() {
-  const customCursor = createCustomCursor();
-  initCursorSpotlight();
+  const spotlight = initCursorSpotlight();
   initTiltCards();
   initMagneticButtons();
   const scrollReveal = createScrollReveal();
@@ -796,19 +565,15 @@ export function initMotion() {
     staggerDropdown: staggerChildren,
     observeRevealGroup: scrollReveal.observeGroup,
     scrollToShortcutsIfStuck: stickyToolbar.scrollToShortcutsIfStuck,
-    isCustomCursorEnabled: customCursor.isEnabled,
-    isCustomCursorSupported: customCursor.isSupported,
-    setCustomCursorEnabled: customCursor.setEnabled,
+    invalidateSpotlight() {
+      spotlight?.invalidateCache();
+    },
     onDialogOpen(dialog) {
-      customCursor.onDialogOpen();
       if (!dialog) return;
       const items = dialog.querySelectorAll(".history-detail-event, .forecast-day");
       if (items.length) {
         scrollReveal.observeGroup(items, { root: dialog, maxBatchStagger: 6 });
       }
-    },
-    onDialogClose() {
-      customCursor.onDialogClose();
     },
   };
 }
