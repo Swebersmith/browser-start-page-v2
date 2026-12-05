@@ -1335,6 +1335,17 @@ function cleanupShortcutDragState() {
   elements.shortcutGrid.classList.remove("is-drag-over");
 }
 
+function getDisplayUrl(url) {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./, "");
+    const path = parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/+$/, "");
+    return `${host}${path}`;
+  } catch {
+    return url;
+  }
+}
+
 function renderShortcuts({ animate = false, reveal = false } = {}) {
   const previous = animate && canAnimateScene() ? readShortcutScene() : null;
   // 快速切换时先记录当前视觉位置，再取消旧动画，避免过期动画跳回。
@@ -1357,11 +1368,12 @@ function renderShortcuts({ animate = false, reveal = false } = {}) {
     node.draggable = true;
     node.classList.toggle("is-pinned", Boolean(shortcut.pinned));
     link.href = shortcut.url;
+    link.title = `${shortcut.name}\n${shortcut.url}`;
     link.draggable = false;
     link.addEventListener("click", () => { shortcut.visits = (shortcut.visits || 0) + 1; shortcut.lastVisited = new Date().toISOString(); saveShortcuts(); flushCloudData(); });
     applyShortcutIcon(icon, shortcut);
     title.textContent = shortcut.name;
-    host.textContent = getHostname(shortcut.url);
+    host.textContent = getDisplayUrl(shortcut.url);
     pinButton.textContent = shortcut.pinned ? "\u2605" : "\u2606";
     pinButton.setAttribute("aria-pressed", String(Boolean(shortcut.pinned)));
     pinButton.title = shortcut.pinned ? "取消置顶" : "置顶";
@@ -1524,6 +1536,7 @@ function importShortcuts(event) {
       saveShortcuts();
       selectedCategory = ALL_CATEGORY;
       renderShortcutArea();
+      if (elements.settingsDialog?.open) closeSurface(elements.settingsDialog);
     } catch {
       alert("导入失败，请选择正确的 JSON 文件。");
     } finally {

@@ -608,6 +608,26 @@ button {
     var(--glass-inner);
 }
 
+.settings-inline-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 72%;
+}
+
+.settings-inline-actions .settings-value {
+  max-width: none;
+}
+
+.dialog-card label.settings-value {
+  display: inline-flex;
+  gap: 7px;
+  color: var(--ink);
+  font-size: 15px;
+}
+
 .settings-row select {
   min-width: 150px;
   min-height: 34px;
@@ -1277,8 +1297,6 @@ button {
 }
 
 .tabs button,
-.actions button,
-.import-button,
 .sticky-search-button,
 .sync-panel button,
 .url-line button,
@@ -1306,8 +1324,6 @@ button {
 }
 
 :root[data-theme="dark"] .tabs button,
-:root[data-theme="dark"] .actions button,
-:root[data-theme="dark"] .import-button,
 :root[data-theme="dark"] .sticky-search-button,
 :root[data-theme="dark"] .sync-panel button,
 :root[data-theme="dark"] .url-line button,
@@ -1320,8 +1336,6 @@ button {
 }
 
 .tabs button:hover,
-.actions button:hover,
-.import-button:hover,
 .sticky-search-button:hover,
 .sync-panel button:hover,
 .url-line button:hover,
@@ -1337,8 +1351,6 @@ button {
 }
 
 :root[data-theme="dark"] .tabs button:hover,
-:root[data-theme="dark"] .actions button:hover,
-:root[data-theme="dark"] .import-button:hover,
 :root[data-theme="dark"] .sticky-search-button:hover,
 :root[data-theme="dark"] .sync-panel button:hover,
 :root[data-theme="dark"] .url-line button:hover,
@@ -1561,35 +1573,100 @@ button {
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
+/* 管理操作与分类标签做轻量区分：靠右对齐、图标 + 虚线边框的轻量操作态 */
 .actions {
+  margin-left: auto;
   justify-content: flex-end;
 }
 
-.actions span {
-  font-size: 19.5px;
-  line-height: 1;
+.actions .action-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px dashed rgba(59, 57, 54, 0.24);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-size: 13.8px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform var(--hover-duration) var(--hover-ease),
+    translate 360ms cubic-bezier(0.22, 1.4, 0.36, 1),
+    background-color var(--hover-duration) var(--hover-ease),
+    border-color var(--hover-duration) var(--hover-ease),
+    box-shadow var(--hover-duration) var(--hover-ease),
+    color var(--hover-duration) var(--hover-ease);
+}
+
+.actions .action-ghost[hidden] {
+  display: none;
+}
+
+.actions .action-ghost svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.actions .action-ai svg {
+  color: var(--accent-color);
+}
+
+:root[data-theme="dark"] .actions .action-ghost {
+  border-color: rgba(255, 255, 255, 0.22);
+  color: var(--muted);
+}
+
+.actions .action-ghost:hover {
+  transform: translateY(var(--hover-lift));
+  border-style: solid;
+  border-color: var(--glass-border);
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.56) 92%, var(--ink-strong) 8%);
+  color: var(--ink-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 10px 20px rgba(126, 100, 74, 0.14);
+}
+
+:root[data-theme="dark"] .actions .action-ghost:hover {
+  background: color-mix(in srgb, rgba(255, 255, 255, 0.12) 92%, #000 8%);
+  color: var(--ink-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 10px 22px rgba(0, 0, 0, 0.38);
 }
 
 .import-button {
   display: inline-flex;
   align-items: center;
+  cursor: pointer;
 }
 
 .import-button input {
   display: none;
 }
 
-/* ---------- 快捷方式：小尺寸玻璃胶囊 + 光标聚光灯 + 3D 倾斜 ---------- */
+/* ---------- 快捷方式：5~6 列宽卡片 + 悬停显露网址 + 光标聚光灯 + 3D 倾斜 ---------- */
 
 .shortcut-grid {
   order: 4;
   position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(216px, 1fr));
+  gap: 12px;
   margin-bottom: 10px;
   border-radius: var(--radius-card);
   scroll-margin-top: 86px;
@@ -1601,7 +1678,7 @@ button {
 
 .shortcut-card {
   position: relative;
-  min-height: 86px;
+  min-height: 76px;
   border: 1px solid var(--glass-border);
   border-radius: 20px;
   /* 快捷方式数量最多，去掉 backdrop-filter：
@@ -1755,9 +1832,9 @@ button {
   z-index: 1;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   height: 100%;
-  min-height: 86px;
+  min-height: 76px;
   padding: 12px 14px;
   color: inherit;
   text-decoration: none;
@@ -1802,6 +1879,7 @@ button {
 }
 
 .shortcut-meta {
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -1814,33 +1892,53 @@ button {
 }
 
 .shortcut-meta strong {
-  font-size: 16.1px;
+  font-size: 15.6px;
   font-weight: 800;
   line-height: 1.35;
+  transform: translateY(9px);
+  transition: transform var(--hover-duration) var(--hover-ease);
 }
 
+/* 默认隐藏网址保持卡片清爽，鼠标悬停或键盘聚焦时平滑显露，并避让右下角编辑按钮 */
 .shortcut-meta small {
-  margin-top: 3px;
+  margin-top: 2px;
+  margin-right: 44px;
   color: var(--muted);
-  font-size: 12.6px;
+  font-size: 12px;
   font-weight: 600;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity var(--hover-duration) var(--hover-ease),
+    transform var(--hover-duration) var(--hover-ease);
+}
+
+.shortcut-card:hover .shortcut-meta strong,
+.shortcut-card:focus-within .shortcut-meta strong {
+  transform: translateY(0);
+}
+
+.shortcut-card:hover .shortcut-meta small,
+.shortcut-card:focus-within .shortcut-meta small {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .pin-shortcut {
   position: absolute;
   z-index: 3;
-  top: 7px;
-  right: 8px;
+  top: 6px;
+  right: 6px;
   display: grid;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   place-items: center;
   border: 1px solid var(--glass-border);
   border-radius: 50%;
   padding: 0;
   background: rgba(255, 255, 255, 0.62);
   color: var(--butter-deep);
-  font-size: 13.8px;
+  font-size: 12.5px;
   font-weight: 800;
   line-height: 1;
   opacity: 0;
@@ -2855,11 +2953,13 @@ html:has(dialog[open]) {
   }
 
   .actions {
+    margin-left: 0;
     justify-content: flex-start;
   }
 
   .shortcut-grid {
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+    gap: 10px;
   }
 
   .settings-row {
@@ -3043,6 +3143,14 @@ html:has(dialog[open]) {
     transform: none;
   }
 
+  .shortcut-meta strong {
+    transform: none;
+  }
+
+  .shortcut-meta small {
+    display: none;
+  }
+
   .shortcut-card:hover .pin-shortcut,
   .shortcut-card:hover .edit-shortcut {
     opacity: 0;
@@ -3058,6 +3166,7 @@ html:has(dialog[open]) {
   .search-input-wrap input:focus,
   .tabs button:hover,
   .actions button:hover,
+  .actions .action-ghost:hover,
   .import-button:hover,
   .sticky-search-button:hover,
   .sync-panel button:hover,

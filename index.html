@@ -119,18 +119,27 @@
           </button>
           <div class="tabs" id="categoryTabs"></div>
         </div>
-        <div class="actions">
-          <button type="button" id="addShortcutButton">
-            <span>+</span>
-            添加
+        <div class="actions" role="group" aria-label="快捷方式管理">
+          <button type="button" id="addShortcutButton" class="action-ghost">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            <span>添加</span>
           </button>
-          <button type="button" id="aiOrganizeButton">AI 整理</button>
-          <button type="button" id="aiUndoButton" hidden>撤销整理</button>
-          <button type="button" id="exportButton">导出</button>
-          <label class="import-button">
-            导入
-            <input id="importInput" type="file" accept="application/json" />
-          </label>
+          <button type="button" id="aiOrganizeButton" class="action-ghost action-ai">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+              <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z" />
+            </svg>
+            <span>AI 整理</span>
+          </button>
+          <button type="button" id="aiUndoButton" class="action-ghost" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 14 4 9l5-5" />
+              <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+            </svg>
+            <span>撤销整理</span>
+          </button>
         </div>
       </section>
 
@@ -280,6 +289,17 @@
             <div class="settings-row">
               <span class="settings-label">搜索引擎</span>
               <button class="settings-value" id="manageEnginesButton" type="button">管理搜索引擎</button>
+            </div>
+
+            <div class="settings-row">
+              <span class="settings-label">数据备份</span>
+              <div class="settings-inline-actions">
+                <button class="settings-value" type="button" id="exportButton">导出</button>
+                <label class="settings-value import-button">
+                  导入
+                  <input id="importInput" type="file" accept="application/json" />
+                </label>
+              </div>
             </div>
           </section>
 
