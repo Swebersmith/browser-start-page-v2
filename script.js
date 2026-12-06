@@ -115,6 +115,7 @@ const elements = {
   shortcutMenuPinLabel: document.querySelector("#shortcutMenuPinLabel"),
   shortcutMenuEditButton: document.querySelector("#shortcutMenuEditButton"),
   shortcutMenuOpenButton: document.querySelector("#shortcutMenuOpenButton"),
+  shortcutMenuDeleteButton: document.querySelector("#shortcutMenuDeleteButton"),
   shortcutMenuCancelButton: document.querySelector("#shortcutMenuCancelButton"),
 };
 
@@ -1551,15 +1552,21 @@ function saveFromDialog(event) {
   renderShortcutArea();
 }
 
-function deleteEditingShortcut() {
-  if (!editingId) return;
-  const shortcut = shortcuts.find((item) => item.id === editingId);
-  const message = shortcut ? `确定删除「${shortcut.name}」这个快捷方式吗？` : "确定删除这个快捷方式吗？";
-  if (!window.confirm(message)) return;
-  shortcuts = shortcuts.filter((shortcut) => shortcut.id !== editingId);
+function deleteShortcutById(id, { onBeforeRender = null } = {}) {
+  if (!id) return false;
+  const shortcut = shortcuts.find((item) => item.id === id);
+  if (!shortcut) return false;
+  const message = `确定删除「${shortcut.name}」这个快捷方式吗？`;
+  if (!window.confirm(message)) return false;
+  shortcuts = shortcuts.filter((item) => item.id !== id);
   saveShortcuts();
-  closeDialog();
+  onBeforeRender?.();
   renderShortcutArea();
+  return true;
+}
+
+function deleteEditingShortcut() {
+  deleteShortcutById(editingId, { onBeforeRender: closeDialog });
 }
 
 function applyDarkMode(enabled) {
@@ -1844,7 +1851,7 @@ function openShortcutContextMenu(shortcutId, { x = 0, y = 0, mode = "context", c
   if (!useSheet) {
     const pad = 12;
     const width = menu.offsetWidth || 312;
-    const height = menu.offsetHeight || 256;
+    const height = menu.offsetHeight || 308;
     const flipX = x + width + pad > window.innerWidth;
     const flipY = y + height + pad > window.innerHeight;
     const left = Math.max(pad, Math.min(flipX ? x - width : x, window.innerWidth - width - pad));
@@ -2088,6 +2095,12 @@ function initShortcutContextMenu() {
     saveShortcuts();
     flushCloudData();
     window.open(shortcut.url, "_blank", "noopener,noreferrer");
+  });
+
+  elements.shortcutMenuDeleteButton?.addEventListener("click", () => {
+    const id = contextShortcutId;
+    closeShortcutContextMenu();
+    if (id) deleteShortcutById(id);
   });
 
   elements.shortcutMenuCopyButton.addEventListener("click", async () => {

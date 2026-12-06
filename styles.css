@@ -3251,6 +3251,29 @@ html.has-scroll-reveal [data-reveal="visible"] {
   background: var(--hover-darken-tint);
 }
 
+.shortcut-menu-divider {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--line);
+}
+
+.shortcut-menu-item.is-danger,
+.shortcut-menu-item.is-danger svg {
+  color: var(--coral-deep);
+}
+
+.shortcut-menu-item.is-danger:hover,
+.shortcut-menu-item.is-danger:focus-visible {
+  border-color: rgba(207, 106, 82, 0.24);
+  background: rgba(224, 134, 111, 0.12);
+}
+
+:root[data-theme="dark"] .shortcut-menu-item.is-danger:hover,
+:root[data-theme="dark"] .shortcut-menu-item.is-danger:focus-visible {
+  border-color: rgba(229, 160, 140, 0.26);
+  background: rgba(229, 160, 140, 0.14);
+}
+
 .shortcut-menu-cancel {
   display: none;
   width: 100%;
