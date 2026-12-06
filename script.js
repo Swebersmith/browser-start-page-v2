@@ -142,6 +142,10 @@ let contextCardNode = null;
 let contextCopyTimer = null;
 let suppressNextShortcutClickUntil = 0;
 let lastLongPressAt = 0;
+let activeLongPressPointerId = null;
+let awaitingLongPressRelease = false;
+let suppressNextTouchEnd = false;
+let backdropPointerDown = false;
 let longPressTimer = null;
 let longPressVisualTimer = null;
 let longPressState = null;
@@ -1773,6 +1777,15 @@ function cancelLongPress() {
   longPressState = null;
 }
 
+function armTouchLongPressReleaseGuard(pointerId = null) {
+  lastLongPressAt = Date.now();
+  activeLongPressPointerId = pointerId;
+  awaitingLongPressRelease = pointerId !== null;
+  suppressNextTouchEnd = true;
+  suppressNextShortcutClickUntil = Date.now() + 1200;
+  backdropPointerDown = false;
+}
+
 function isShortcutContextMenuOpen() {
   return Boolean(elements.shortcutContextMenu?.classList.contains("is-open"));
 }
@@ -1783,6 +1796,7 @@ function closeShortcutContextMenu({ restoreFocus = false } = {}) {
   const prevCard = contextCardNode;
   window.clearTimeout(contextCopyTimer);
   contextCopyTimer = null;
+  backdropPointerDown = false;
   menu.classList.remove("is-open");
   menu.setAttribute("aria-hidden", "true");
   menu.setAttribute("inert", "");
@@ -1804,6 +1818,7 @@ function openShortcutContextMenu(shortcutId, { x = 0, y = 0, mode = "context", c
   hideSearchHistory();
   window.clearTimeout(contextCopyTimer);
   contextCopyTimer = null;
+  backdropPointerDown = false;
 
   contextCardNode?.classList.remove("is-context-active");
   contextShortcutId = shortcut.id;
@@ -1820,7 +1835,6 @@ function openShortcutContextMenu(shortcutId, { x = 0, y = 0, mode = "context", c
   elements.shortcutMenuPinButton.classList.toggle("is-pinned", Boolean(shortcut.pinned));
 
   const useSheet = mode === "sheet" || compactMotion.matches;
-  const wasOpen = menu.classList.contains("is-open");
   menu.classList.remove("is-open");
   menu.classList.toggle("is-sheet", useSheet);
   elements.shortcutMenuBackdrop?.classList.toggle("is-open", useSheet);
@@ -1856,23 +1870,46 @@ function initShortcutContextMenu() {
   document.addEventListener(
     "contextmenu",
     (event) => {
-      const card = event.target instanceof Element ? event.target.closest(".shortcut-card") : null;
+      // 长按刚唤起底部弹层后，移动端浏览器常在 500ms 左右延迟补发原生 contextmenu
+      //（此时手指下方已是遮罩层或弹层本身）；必须直接拦截，避免误判定为“在外部右键”而立刻收起弹层。
+      if (awaitingLongPressRelease || Date.now() - lastLongPressAt < 900) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+
+      const target = event.target instanceof Element ? event.target : null;
+      if (isShortcutContextMenuOpen() && menu.classList.contains("is-sheet")) {
+        if (target && (target === elements.shortcutMenuBackdrop || (menu.contains(target) && !target.closest(".shortcut-menu-url")))) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        return;
+      }
+
+      const card = target ? target.closest(".shortcut-card") : null;
       if (!card || !elements.shortcutGrid.contains(card)) {
         if (isShortcutContextMenuOpen()) closeShortcutContextMenu();
         return;
       }
       event.preventDefault();
       event.stopPropagation();
+      const activePointerId = longPressState?.pointerId ?? null;
       cancelLongPress();
-      if (Date.now() - lastLongPressAt < 700) return;
-      const isTouchContext =
+      const isTouchInput =
         event.pointerType === "touch" ||
+        event.pointerType === "pen" ||
         Boolean(event.sourceCapabilities?.firesTouchEvents) ||
-        shouldUseCustomTouchLink();
+        activePointerId !== null ||
+        touchPrimary.matches;
+      const useSheetMode = isTouchInput || shouldUseCustomTouchLink();
+      if (isTouchInput) {
+        armTouchLongPressReleaseGuard(activePointerId);
+      }
       openShortcutContextMenu(card.dataset.shortcutId, {
         x: event.clientX,
         y: event.clientY,
-        mode: isTouchContext ? "sheet" : "context",
+        mode: useSheetMode ? "sheet" : "context",
         card,
       });
     },
@@ -1926,8 +1963,7 @@ function initShortcutContextMenu() {
         if (longPressState !== state) return;
         cancelLongPress();
         window.getSelection?.()?.removeAllRanges?.();
-        lastLongPressAt = Date.now();
-        suppressNextShortcutClickUntil = Date.now() + 750;
+        armTouchLongPressReleaseGuard(state.pointerId);
         navigator.vibrate?.(12);
         openShortcutContextMenu(state.id, {
           x: state.startX,
@@ -1951,22 +1987,79 @@ function initShortcutContextMenu() {
     { passive: true },
   );
 
-  const stopLongPressOnEnd = (event) => {
-    if (!longPressState) return;
-    if (!event.pointerId || event.pointerId === longPressState.pointerId) cancelLongPress();
-  };
-  document.addEventListener("pointerup", stopLongPressOnEnd, { passive: true });
-  document.addEventListener("pointercancel", stopLongPressOnEnd, { passive: true });
-  window.addEventListener("blur", cancelLongPress);
+  // 新的主指针按下代表用户的下一次主动点击：立刻解除上一次长按松手的拦截窗口，确保弹窗按钮与遮罩首击即响应
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!event.isPrimary) return;
+      if (awaitingLongPressRelease && event.pointerId === activeLongPressPointerId) return;
+      awaitingLongPressRelease = false;
+      activeLongPressPointerId = null;
+      suppressNextShortcutClickUntil = 0;
+      suppressNextTouchEnd = false;
+    },
+    true,
+  );
 
-  // 长按触发后松手拦截可能附带的 click，避免误跳转网页
-  elements.shortcutGrid.addEventListener(
+  const stopLongPressOnEnd = (event) => {
+    if (longPressState && (event.pointerId === undefined || event.pointerId === longPressState.pointerId)) {
+      cancelLongPress();
+    }
+    if (awaitingLongPressRelease && (activeLongPressPointerId === null || event.pointerId === activeLongPressPointerId)) {
+      awaitingLongPressRelease = false;
+      activeLongPressPointerId = null;
+      suppressNextShortcutClickUntil = Date.now() + 500;
+    }
+  };
+  document.addEventListener("pointerup", stopLongPressOnEnd, { passive: true, capture: true });
+  document.addEventListener("pointercancel", stopLongPressOnEnd, { passive: true, capture: true });
+
+  // 阻止长按松手时移动端浏览器在遮罩层或弹层按钮上补发兼容 mouse/click 事件
+  document.addEventListener(
+    "touchend",
+    (event) => {
+      if (!suppressNextTouchEnd || event.touches.length > 0) return;
+      suppressNextTouchEnd = false;
+      awaitingLongPressRelease = false;
+      activeLongPressPointerId = null;
+      suppressNextShortcutClickUntil = Date.now() + 500;
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+    },
+    { passive: false, capture: true },
+  );
+  document.addEventListener(
+    "touchcancel",
+    (event) => {
+      if (event.touches.length > 0) return;
+      if (suppressNextTouchEnd || awaitingLongPressRelease) {
+        suppressNextTouchEnd = false;
+        awaitingLongPressRelease = false;
+        activeLongPressPointerId = null;
+        suppressNextShortcutClickUntil = Date.now() + 500;
+      }
+    },
+    { passive: true, capture: true },
+  );
+  window.addEventListener("blur", () => {
+    cancelLongPress();
+    awaitingLongPressRelease = false;
+    activeLongPressPointerId = null;
+    suppressNextTouchEnd = false;
+    backdropPointerDown = false;
+  });
+
+  // 长按触发后全局拦截松手附带的幽灵 click，避免击中遮罩层（立刻收起）、抽屉按钮或下方卡片链接
+  document.addEventListener(
     "click",
     (event) => {
-      if (Date.now() < suppressNextShortcutClickUntil) {
+      if (awaitingLongPressRelease || Date.now() < suppressNextShortcutClickUntil) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        suppressNextShortcutClickUntil = 0;
+        if (!awaitingLongPressRelease) {
+          suppressNextShortcutClickUntil = 0;
+        }
       }
     },
     true,
@@ -2011,14 +2104,24 @@ function initShortcutContextMenu() {
   });
 
   elements.shortcutMenuCancelButton.addEventListener("click", () => closeShortcutContextMenu());
+  elements.shortcutMenuBackdrop?.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.target !== elements.shortcutMenuBackdrop) return;
+    if (awaitingLongPressRelease) return;
+    backdropPointerDown = true;
+  });
+  elements.shortcutMenuBackdrop?.addEventListener("pointercancel", () => {
+    backdropPointerDown = false;
+  });
   elements.shortcutMenuBackdrop?.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
+    if (!backdropPointerDown) return;
+    backdropPointerDown = false;
     closeShortcutContextMenu();
   });
 
   document.addEventListener("pointerdown", (event) => {
-    if (!isShortcutContextMenuOpen()) return;
+    if (!isShortcutContextMenuOpen() || menu.classList.contains("is-sheet")) return;
     if (event.target instanceof Element && (menu.contains(event.target) || event.target === elements.shortcutMenuBackdrop)) return;
     closeShortcutContextMenu();
   });
@@ -2057,7 +2160,15 @@ function initShortcutContextMenu() {
     { passive: true },
   );
 
-  window.addEventListener("resize", () => closeShortcutContextMenu(), { passive: true });
+  window.addEventListener(
+    "resize",
+    () => {
+      if (isShortcutContextMenuOpen() && !menu.classList.contains("is-sheet")) {
+        closeShortcutContextMenu();
+      }
+    },
+    { passive: true },
+  );
   const syncAllShortcutCards = () => {
     const touchMode = shouldUseCustomTouchLink();
     elements.shortcutGrid.querySelectorAll(".shortcut-card").forEach((node) => {
