@@ -1749,6 +1749,26 @@ button {
   outline-offset: 3px;
 }
 
+.shortcut-card.is-long-pressing {
+  transform: scale(0.96);
+  transition: transform 140ms ease-out;
+}
+
+.shortcut-card.is-context-active {
+  border-color: var(--sky-deep);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--sky-deep) 24%, transparent),
+    var(--glass-shadow),
+    var(--glass-inner);
+}
+
+.shortcut-card,
+.shortcut-link {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .shortcut-link {
   position: relative;
   z-index: 1;
@@ -2717,8 +2737,287 @@ html.has-scroll-reveal [data-reveal="visible"] {
   stroke-linejoin: round;
 }
 
+/* ---------- 快捷方式右键菜单（桌面） / 长按底部弹层（移动） ---------- */
+
+.shortcut-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 410;
+  background: rgba(24, 22, 20, 0.36);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 200ms ease-out,
+    visibility 0s linear 200ms;
+}
+
+.shortcut-menu-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 220ms ease-out,
+    visibility 0s linear 0s;
+}
+
+.shortcut-context-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 420;
+  width: min(312px, calc(100vw - 24px));
+  padding: 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  background: var(--menu-sheen), var(--menu-bg);
+  color: var(--ink);
+  box-shadow:
+    0 22px 54px rgba(42, 40, 37, 0.18),
+    0 4px 12px rgba(42, 40, 37, 0.08),
+    var(--glass-inner);
+  backdrop-filter: blur(18px) saturate(1.7);
+  -webkit-backdrop-filter: blur(18px) saturate(1.7);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.94) translateY(-4px);
+  transform-origin: var(--menu-origin, top left);
+  transition:
+    opacity 140ms ease-in,
+    transform 140ms ease-in,
+    visibility 0s linear 140ms;
+}
+
+:root[data-theme="dark"] .shortcut-context-menu {
+  box-shadow:
+    0 26px 60px rgba(0, 0, 0, 0.56),
+    0 6px 16px rgba(0, 0, 0, 0.36),
+    var(--glass-inner);
+}
+
+.shortcut-context-menu.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1) translateY(0);
+  transition:
+    opacity 180ms var(--ease-soft),
+    transform 200ms var(--ease-soft),
+    visibility 0s linear 0s;
+}
+
+.shortcut-menu-handle {
+  display: none;
+  width: 38px;
+  height: 4px;
+  margin: 2px auto 12px;
+  border-radius: 99px;
+  background: var(--line);
+}
+
+.shortcut-menu-header {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(59, 57, 54, 0.04);
+}
+
+:root[data-theme="dark"] .shortcut-menu-header {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.shortcut-menu-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.shortcut-menu-title-row strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-strong);
+  font-size: 15px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut-menu-badge {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(166, 201, 222, 0.28);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.shortcut-menu-url-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+
+.shortcut-menu-url {
+  margin: 0;
+  max-height: 76px;
+  overflow-y: auto;
+  color: var(--muted);
+  font-size: 12.2px;
+  font-weight: 600;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.shortcut-menu-copy {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-flat);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    color var(--hover-duration) var(--hover-ease);
+}
+
+.shortcut-menu-copy:hover {
+  transform: translateY(-1px);
+  background:
+    linear-gradient(var(--hover-darken-tint), var(--hover-darken-tint)),
+    var(--glass-flat);
+}
+
+.shortcut-menu-copy.is-copied {
+  color: #4f9472;
+}
+
+:root[data-theme="dark"] .shortcut-menu-copy.is-copied {
+  color: #8cc7a6;
+}
+
+.shortcut-menu-actions {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.shortcut-menu-item {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14.4px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    border-color var(--hover-duration) var(--hover-ease);
+}
+
+.shortcut-menu-item svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--muted);
+}
+
+.shortcut-menu-item.is-pinned svg {
+  fill: var(--butter-deep);
+  stroke: var(--butter-deep);
+  color: var(--butter-deep);
+}
+
+.shortcut-menu-item:hover,
+.shortcut-menu-item:focus-visible {
+  transform: translateY(-1px);
+  border-color: var(--glass-border);
+  background: var(--hover-darken-tint);
+}
+
+.shortcut-menu-cancel {
+  display: none;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--glass-flat);
+  color: var(--muted);
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 移动端长按：底部操作抽屉 */
+.shortcut-context-menu.is-sheet {
+  left: 0 !important;
+  right: 0 !important;
+  top: auto !important;
+  bottom: 0 !important;
+  width: min(460px, 100vw);
+  margin: 0 auto;
+  padding: 10px 14px calc(16px + env(safe-area-inset-bottom));
+  border-bottom: 0;
+  border-radius: 24px 24px 0 0;
+  transform: translateY(100%);
+  transform-origin: bottom center;
+  opacity: 0.96;
+  transition:
+    transform 200ms ease-in,
+    opacity 180ms ease-in,
+    visibility 0s linear 200ms;
+}
+
+.shortcut-context-menu.is-sheet.is-open {
+  transform: translateY(0);
+  opacity: 1;
+  transition:
+    transform 280ms var(--ease-soft),
+    opacity 200ms ease-out,
+    visibility 0s linear 0s;
+}
+
+.shortcut-context-menu.is-sheet .shortcut-menu-handle {
+  display: block;
+}
+
+.shortcut-context-menu.is-sheet .shortcut-menu-item {
+  min-height: 46px;
+  font-size: 15px;
+}
+
+.shortcut-context-menu.is-sheet .shortcut-menu-cancel {
+  display: block;
+}
+
 /* 动画作用于弹窗自身，内部表单保持静止，避免缩放时产生临时滚动区。 */
-html:has(dialog[open]) {
+html:has(dialog[open]),
+html:has(.shortcut-context-menu.is-sheet.is-open) {
   overflow-y: hidden;
 }
 
@@ -2968,14 +3267,16 @@ html:has(dialog[open]) {
   .settings-value,
   .quote-refresh,
   .engine-menu,
-  .search-history {
+  .search-history,
+  .shortcut-context-menu {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
 
   .glass-card,
   .dialog-card,
-  .toolbar.is-stuck {
+  .toolbar.is-stuck,
+  .shortcut-context-menu {
     background: var(--glass-solid);
   }
 
@@ -3105,7 +3406,9 @@ html:has(dialog[open]) {
   .detail-toolbar button:hover,
   .city-results button:hover,
   .ai-presets button:hover,
-  .quote-refresh:hover {
+  .quote-refresh:hover,
+  .shortcut-menu-item:hover,
+  .shortcut-menu-copy:hover {
     transform: none;
   }
 
@@ -3125,7 +3428,10 @@ html:has(dialog[open]) {
   .quote-refresh:active,
   .page-control:active,
   .back-to-top:active,
-  .settings-value:active {
+  .settings-value:active,
+  .shortcut-menu-item:active,
+  .shortcut-menu-copy:active,
+  .shortcut-menu-cancel:active {
     transform: scale(0.95);
   }
 }

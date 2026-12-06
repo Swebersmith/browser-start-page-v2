@@ -105,6 +105,17 @@ const elements = {
   saveEngineButton: document.querySelector("#saveEngineButton"),
   closeEngineDialogButton: document.querySelector("#closeEngineDialogButton"),
   cancelEngineDialogButton: document.querySelector("#cancelEngineDialogButton"),
+  shortcutMenuBackdrop: document.querySelector("#shortcutMenuBackdrop"),
+  shortcutContextMenu: document.querySelector("#shortcutContextMenu"),
+  shortcutMenuName: document.querySelector("#shortcutMenuName"),
+  shortcutMenuCategory: document.querySelector("#shortcutMenuCategory"),
+  shortcutMenuUrl: document.querySelector("#shortcutMenuUrl"),
+  shortcutMenuCopyButton: document.querySelector("#shortcutMenuCopyButton"),
+  shortcutMenuPinButton: document.querySelector("#shortcutMenuPinButton"),
+  shortcutMenuPinLabel: document.querySelector("#shortcutMenuPinLabel"),
+  shortcutMenuEditButton: document.querySelector("#shortcutMenuEditButton"),
+  shortcutMenuOpenButton: document.querySelector("#shortcutMenuOpenButton"),
+  shortcutMenuCancelButton: document.querySelector("#shortcutMenuCancelButton"),
 };
 
 let motion = null;
@@ -126,6 +137,14 @@ let draggedShortcutId = null;
 let metadataLookupTimer = null;
 let metadataLookupController = null;
 let currentShortcutIconUrl = "";
+let contextShortcutId = null;
+let contextCardNode = null;
+let contextCopyTimer = null;
+let suppressNextShortcutClickUntil = 0;
+let lastLongPressAt = 0;
+let longPressTimer = null;
+let longPressVisualTimer = null;
+let longPressState = null;
 
 /* 连续场景：只在交互时测量布局，动画只改变 transform / opacity。 */
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -1347,6 +1366,7 @@ function getDisplayUrl(url) {
 }
 
 function renderShortcuts({ animate = false, reveal = false } = {}) {
+  closeShortcutContextMenu();
   const previous = animate && canAnimateScene() ? readShortcutScene() : null;
   // 快速切换时先记录当前视觉位置，再取消旧动画，避免过期动画跳回。
   sceneAnimations.forEach((animation) => {
@@ -1365,7 +1385,7 @@ function renderShortcuts({ animate = false, reveal = false } = {}) {
     const editButton = node.querySelector(".edit-shortcut");
 
     node.dataset.shortcutId = shortcut.id;
-    node.draggable = true;
+    node.draggable = !compactMotion.matches;
     node.classList.toggle("is-pinned", Boolean(shortcut.pinned));
     link.href = shortcut.url;
     link.title = `${shortcut.name}\n${shortcut.url}`;
@@ -1429,7 +1449,7 @@ function renderShortcutArea() {
   renderDefaultCategoryOptions();
 }
 
-function openDialog(id = null) {
+function openDialog(id = null, source = null) {
   editingId = id;
   const shortcut = shortcuts.find((item) => item.id === id);
   updateCategorySuggestions();
@@ -1442,7 +1462,7 @@ function openDialog(id = null) {
   elements.categoryInput.value = shortcut?.category || (selectedCategory === ALL_CATEGORY ? "" : selectedCategory);
   elements.colorInput.value = shortcut?.color || "#e8442e";
   elements.deleteButton.hidden = !shortcut;
-  openSurface(elements.dialog);
+  openSurface(elements.dialog, source || document.activeElement);
   elements.urlInput.focus();
 }
 
@@ -1664,7 +1684,317 @@ elements.addEngineRowButton.addEventListener("click", () => {
 elements.closeEngineDialogButton.addEventListener("click", closeEngineDialog);
 elements.cancelEngineDialogButton.addEventListener("click", closeEngineDialog);
 
+/* ---------- 快捷方式操作菜单（桌面右键 / 移动端长按） ---------- */
+
+async function copyTextToClipboard(value) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      // 回退到临时 textarea 复制
+    }
+  }
+  const textarea = document.createElement("textarea");
+  textarea.value = value;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  textarea.style.pointerEvents = "none";
+  document.body.append(textarea);
+  textarea.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  textarea.remove();
+  return ok;
+}
+
+function cancelLongPress() {
+  window.clearTimeout(longPressTimer);
+  window.clearTimeout(longPressVisualTimer);
+  longPressTimer = null;
+  longPressVisualTimer = null;
+  if (longPressState?.card) {
+    longPressState.card.classList.remove("is-long-pressing");
+  }
+  longPressState = null;
+}
+
+function isShortcutContextMenuOpen() {
+  return Boolean(elements.shortcutContextMenu?.classList.contains("is-open"));
+}
+
+function closeShortcutContextMenu({ restoreFocus = false } = {}) {
+  const menu = elements.shortcutContextMenu;
+  if (!menu) return;
+  const prevCard = contextCardNode;
+  window.clearTimeout(contextCopyTimer);
+  contextCopyTimer = null;
+  menu.classList.remove("is-open");
+  menu.setAttribute("aria-hidden", "true");
+  menu.setAttribute("inert", "");
+  elements.shortcutMenuBackdrop?.classList.remove("is-open");
+  prevCard?.classList.remove("is-context-active");
+  contextShortcutId = null;
+  contextCardNode = null;
+  if (restoreFocus && prevCard?.isConnected) {
+    prevCard.querySelector(".shortcut-link")?.focus({ preventScroll: true });
+  }
+}
+
+function openShortcutContextMenu(shortcutId, { x = 0, y = 0, mode = "context", card = null } = {}) {
+  const menu = elements.shortcutContextMenu;
+  const shortcut = shortcuts.find((item) => item.id === shortcutId);
+  if (!menu || !shortcut) return;
+
+  closeEngineMenu();
+  hideSearchHistory();
+  window.clearTimeout(contextCopyTimer);
+  contextCopyTimer = null;
+
+  contextCardNode?.classList.remove("is-context-active");
+  contextShortcutId = shortcut.id;
+  contextCardNode = card || elements.shortcutGrid.querySelector(`[data-shortcut-id="${CSS.escape(shortcut.id)}"]`);
+  contextCardNode?.classList.add("is-context-active");
+
+  elements.shortcutMenuName.textContent = shortcut.name;
+  elements.shortcutMenuCategory.textContent = shortcut.category || DEFAULT_CATEGORY;
+  elements.shortcutMenuUrl.textContent = shortcut.url;
+  elements.shortcutMenuUrl.title = shortcut.url;
+  elements.shortcutMenuCopyButton.textContent = "复制";
+  elements.shortcutMenuCopyButton.classList.remove("is-copied");
+  elements.shortcutMenuPinLabel.textContent = shortcut.pinned ? "取消收藏" : "收藏置顶";
+  elements.shortcutMenuPinButton.classList.toggle("is-pinned", Boolean(shortcut.pinned));
+
+  const useSheet = mode === "sheet" || compactMotion.matches;
+  const wasOpen = menu.classList.contains("is-open");
+  menu.classList.remove("is-open");
+  menu.classList.toggle("is-sheet", useSheet);
+  elements.shortcutMenuBackdrop?.classList.toggle("is-open", useSheet);
+  menu.removeAttribute("inert");
+  menu.setAttribute("aria-hidden", "false");
+
+  if (!useSheet) {
+    const pad = 12;
+    const width = menu.offsetWidth || 312;
+    const height = menu.offsetHeight || 256;
+    const flipX = x + width + pad > window.innerWidth;
+    const flipY = y + height + pad > window.innerHeight;
+    const left = Math.max(pad, Math.min(flipX ? x - width : x, window.innerWidth - width - pad));
+    const top = Math.max(pad, Math.min(flipY ? y - height : y, window.innerHeight - height - pad));
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.top = `${Math.round(top)}px`;
+    menu.style.setProperty("--menu-origin", `${flipY ? "bottom" : "top"} ${flipX ? "right" : "left"}`);
+  } else {
+    menu.style.removeProperty("left");
+    menu.style.removeProperty("top");
+    menu.style.removeProperty("--menu-origin");
+  }
+
+  void menu.offsetWidth;
+  menu.classList.add("is-open");
+}
+
+function initShortcutContextMenu() {
+  const menu = elements.shortcutContextMenu;
+  if (!menu) return;
+
+  // 桌面端右键 & 安卓长按原生 contextmenu 统一接管
+  elements.shortcutGrid.addEventListener("contextmenu", (event) => {
+    const card = event.target instanceof Element ? event.target.closest(".shortcut-card") : null;
+    if (!card) return;
+    event.preventDefault();
+    cancelLongPress();
+    if (Date.now() - lastLongPressAt < 650) return;
+    const isTouchContext =
+      event.pointerType === "touch" ||
+      Boolean(event.sourceCapabilities?.firesTouchEvents) ||
+      compactMotion.matches;
+    openShortcutContextMenu(card.dataset.shortcutId, {
+      x: event.clientX,
+      y: event.clientY,
+      mode: isTouchContext ? "sheet" : "context",
+      card,
+    });
+  });
+
+  // 移动端长按手势（仅 touch / pen，不影响桌面拖拽排序）
+  elements.shortcutGrid.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!event.isPrimary || event.pointerType === "mouse") return;
+      if (event.target instanceof Element && event.target.closest(".pin-shortcut, .edit-shortcut")) return;
+      const card = event.target instanceof Element ? event.target.closest(".shortcut-card") : null;
+      if (!card) return;
+
+      cancelLongPress();
+      const state = {
+        card,
+        id: card.dataset.shortcutId,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+      };
+      longPressState = state;
+
+      longPressVisualTimer = window.setTimeout(() => {
+        if (longPressState === state) state.card.classList.add("is-long-pressing");
+      }, 120);
+
+      longPressTimer = window.setTimeout(() => {
+        if (longPressState !== state) return;
+        cancelLongPress();
+        lastLongPressAt = Date.now();
+        suppressNextShortcutClickUntil = Date.now() + 700;
+        navigator.vibrate?.(12);
+        openShortcutContextMenu(state.id, {
+          x: state.startX,
+          y: state.startY,
+          mode: "sheet",
+          card: state.card,
+        });
+      }, 460);
+    },
+    { passive: true },
+  );
+
+  elements.shortcutGrid.addEventListener(
+    "pointermove",
+    (event) => {
+      if (!longPressState || event.pointerId !== longPressState.pointerId) return;
+      if (Math.hypot(event.clientX - longPressState.startX, event.clientY - longPressState.startY) > 10) {
+        cancelLongPress();
+      }
+    },
+    { passive: true },
+  );
+
+  const stopLongPressOnEnd = (event) => {
+    if (!longPressState) return;
+    if (!event.pointerId || event.pointerId === longPressState.pointerId) cancelLongPress();
+  };
+  document.addEventListener("pointerup", stopLongPressOnEnd, { passive: true });
+  document.addEventListener("pointercancel", stopLongPressOnEnd, { passive: true });
+  window.addEventListener("blur", cancelLongPress);
+
+  // 长按触发后松手拦截可能附带的 click，避免误跳转网页
+  elements.shortcutGrid.addEventListener(
+    "click",
+    (event) => {
+      if (Date.now() < suppressNextShortcutClickUntil) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        suppressNextShortcutClickUntil = 0;
+      }
+    },
+    true,
+  );
+
+  // 菜单内部按钮动作
+  elements.shortcutMenuPinButton.addEventListener("click", () => {
+    const id = contextShortcutId;
+    closeShortcutContextMenu();
+    if (id) toggleShortcutPin(id);
+  });
+
+  elements.shortcutMenuEditButton.addEventListener("click", () => {
+    const id = contextShortcutId;
+    const source = contextCardNode;
+    closeShortcutContextMenu();
+    if (id) openDialog(id, source);
+  });
+
+  elements.shortcutMenuOpenButton.addEventListener("click", () => {
+    const shortcut = shortcuts.find((item) => item.id === contextShortcutId);
+    closeShortcutContextMenu();
+    if (!shortcut) return;
+    shortcut.visits = (shortcut.visits || 0) + 1;
+    shortcut.lastVisited = new Date().toISOString();
+    saveShortcuts();
+    flushCloudData();
+    window.open(shortcut.url, "_blank", "noopener,noreferrer");
+  });
+
+  elements.shortcutMenuCopyButton.addEventListener("click", async () => {
+    const shortcut = shortcuts.find((item) => item.id === contextShortcutId);
+    if (!shortcut) return;
+    const copied = await copyTextToClipboard(shortcut.url);
+    elements.shortcutMenuCopyButton.textContent = copied ? "已复制" : "复制失败";
+    elements.shortcutMenuCopyButton.classList.toggle("is-copied", copied);
+    window.clearTimeout(contextCopyTimer);
+    contextCopyTimer = window.setTimeout(() => {
+      elements.shortcutMenuCopyButton.textContent = "复制";
+      elements.shortcutMenuCopyButton.classList.remove("is-copied");
+    }, 1200);
+  });
+
+  elements.shortcutMenuCancelButton.addEventListener("click", () => closeShortcutContextMenu());
+  elements.shortcutMenuBackdrop?.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    closeShortcutContextMenu();
+  });
+
+  document.addEventListener("pointerdown", (event) => {
+    if (!isShortcutContextMenuOpen()) return;
+    if (event.target instanceof Element && (menu.contains(event.target) || event.target === elements.shortcutMenuBackdrop)) return;
+    closeShortcutContextMenu();
+  });
+
+  document.addEventListener("contextmenu", (event) => {
+    if (!isShortcutContextMenuOpen()) return;
+    if (event.target instanceof Element && event.target.closest(".shortcut-card")) return;
+    closeShortcutContextMenu();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (!isShortcutContextMenuOpen()) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeShortcutContextMenu({ restoreFocus: true });
+      return;
+    }
+    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      const items = Array.from(menu.querySelectorAll("[role='menuitem']"));
+      if (!items.length) return;
+      event.preventDefault();
+      const idx = items.indexOf(document.activeElement);
+      if (event.key === "Home") {
+        items[0].focus();
+      } else if (event.key === "End") {
+        items[items.length - 1].focus();
+      } else {
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        items[idx < 0 ? 0 : (idx + step + items.length) % items.length].focus();
+      }
+    }
+  });
+
+  window.addEventListener(
+    "scroll",
+    () => {
+      cancelLongPress();
+      if (isShortcutContextMenuOpen() && !menu.classList.contains("is-sheet")) {
+        closeShortcutContextMenu();
+      }
+    },
+    { passive: true },
+  );
+
+  window.addEventListener("resize", () => closeShortcutContextMenu(), { passive: true });
+  compactMotion.addEventListener("change", () => {
+    elements.shortcutGrid.querySelectorAll(".shortcut-card").forEach((node) => {
+      node.draggable = !compactMotion.matches;
+    });
+  });
+}
+
 motion = initMotion();
+initShortcutContextMenu();
 
 applySiteName(loadSiteName());
 renderSearchTarget();
