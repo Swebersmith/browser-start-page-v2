@@ -2044,10 +2044,20 @@ button {
 }
 
 .shortcut-card,
+.shortcut-card * {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+.shortcut-card,
 .shortcut-link {
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
+  touch-action: manipulation;
+}
+
+.shortcut-card img {
+  pointer-events: none;
+  -webkit-user-drag: none;
 }
 
 .shortcut-link {
@@ -2061,6 +2071,7 @@ button {
   padding: 12px 14px;
   color: inherit;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .shortcut-icon {

@@ -149,6 +149,35 @@ let longPressState = null;
 /* 连续场景：只在交互时测量布局，动画只改变 transform / opacity。 */
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const compactMotion = window.matchMedia("(pointer: coarse), (max-width: 860px)");
+const touchPrimary = window.matchMedia("(hover: none), (pointer: coarse)");
+
+function shouldUseCustomTouchLink() {
+  return touchPrimary.matches || compactMotion.matches;
+}
+
+function syncShortcutLinkMode(link, url) {
+  if (!link) return;
+  link.dataset.href = url;
+  if (shouldUseCustomTouchLink()) {
+    // 移动端不挂载原生 href，彻底阻断 iOS Safari / 安卓浏览器系统级长按链接弹窗
+    link.removeAttribute("href");
+    link.setAttribute("role", "link");
+    link.tabIndex = 0;
+  } else {
+    link.href = url;
+    link.removeAttribute("role");
+    link.removeAttribute("tabindex");
+  }
+}
+
+function openShortcutUrl(shortcut) {
+  if (!shortcut?.url) return;
+  shortcut.visits = (shortcut.visits || 0) + 1;
+  shortcut.lastVisited = new Date().toISOString();
+  saveShortcuts();
+  flushCloudData();
+  window.open(shortcut.url, "_blank", "noopener,noreferrer");
+}
 const sceneAnimations = new Set();
 const dialogScenes = new WeakMap();
 const sceneEase = "cubic-bezier(0.22, 1, 0.36, 1)";
@@ -940,6 +969,7 @@ function applyShortcutIcon(icon, shortcut) {
 
   const image = document.createElement("img");
   image.alt = "";
+  image.draggable = false;
   image.decoding = "async";
   image.loading = "eager";
   image.referrerPolicy = "no-referrer";
@@ -1387,12 +1417,29 @@ function renderShortcuts({ animate = false, reveal = false } = {}) {
     const editButton = node.querySelector(".edit-shortcut");
 
     node.dataset.shortcutId = shortcut.id;
-    node.draggable = !compactMotion.matches;
+    node.draggable = !shouldUseCustomTouchLink();
     node.classList.toggle("is-pinned", Boolean(shortcut.pinned));
-    link.href = shortcut.url;
+    syncShortcutLinkMode(link, shortcut.url);
     link.title = `${shortcut.name}\n${shortcut.url}`;
     link.draggable = false;
-    link.addEventListener("click", () => { shortcut.visits = (shortcut.visits || 0) + 1; shortcut.lastVisited = new Date().toISOString(); saveShortcuts(); flushCloudData(); });
+    link.addEventListener("click", (event) => {
+      if (!link.hasAttribute("href")) {
+        event.preventDefault();
+        openShortcutUrl(shortcut);
+        return;
+      }
+      shortcut.visits = (shortcut.visits || 0) + 1;
+      shortcut.lastVisited = new Date().toISOString();
+      saveShortcuts();
+      flushCloudData();
+    });
+    link.addEventListener("keydown", (event) => {
+      if (link.hasAttribute("href")) return;
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openShortcutUrl(shortcut);
+      }
+    });
     applyShortcutIcon(icon, shortcut);
     title.textContent = shortcut.name;
     host.textContent = getDisplayUrl(shortcut.url);
@@ -1805,24 +1852,44 @@ function initShortcutContextMenu() {
   const menu = elements.shortcutContextMenu;
   if (!menu) return;
 
-  // 桌面端右键 & 安卓长按原生 contextmenu 统一接管
-  elements.shortcutGrid.addEventListener("contextmenu", (event) => {
-    const card = event.target instanceof Element ? event.target.closest(".shortcut-card") : null;
-    if (!card) return;
-    event.preventDefault();
-    cancelLongPress();
-    if (Date.now() - lastLongPressAt < 650) return;
-    const isTouchContext =
-      event.pointerType === "touch" ||
-      Boolean(event.sourceCapabilities?.firesTouchEvents) ||
-      compactMotion.matches;
-    openShortcutContextMenu(card.dataset.shortcutId, {
-      x: event.clientX,
-      y: event.clientY,
-      mode: isTouchContext ? "sheet" : "context",
-      card,
-    });
+  // 捕获阶段优先拦截卡片上的原生 contextmenu（覆盖桌面右键与安卓/移动端浏览器长按菜单）
+  document.addEventListener(
+    "contextmenu",
+    (event) => {
+      const card = event.target instanceof Element ? event.target.closest(".shortcut-card") : null;
+      if (!card || !elements.shortcutGrid.contains(card)) {
+        if (isShortcutContextMenuOpen()) closeShortcutContextMenu();
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      cancelLongPress();
+      if (Date.now() - lastLongPressAt < 700) return;
+      const isTouchContext =
+        event.pointerType === "touch" ||
+        Boolean(event.sourceCapabilities?.firesTouchEvents) ||
+        shouldUseCustomTouchLink();
+      openShortcutContextMenu(card.dataset.shortcutId, {
+        x: event.clientX,
+        y: event.clientY,
+        mode: isTouchContext ? "sheet" : "context",
+        card,
+      });
+    },
+    true,
+  );
+
+  // 阻止长按在卡片内部触发文本选中或移动端拖拽
+  elements.shortcutGrid.addEventListener("selectstart", (event) => {
+    if (event.target instanceof Element && event.target.closest(".shortcut-card")) {
+      event.preventDefault();
+    }
   });
+  elements.shortcutGrid.addEventListener("dragstart", (event) => {
+    if (shouldUseCustomTouchLink()) {
+      event.preventDefault();
+    }
+  }, true);
 
   // 移动端长按手势（仅 touch / pen，不影响桌面拖拽排序）
   elements.shortcutGrid.addEventListener(
@@ -1832,6 +1899,14 @@ function initShortcutContextMenu() {
       if (event.target instanceof Element && event.target.closest(".pin-shortcut, .edit-shortcut")) return;
       const card = event.target instanceof Element ? event.target.closest(".shortcut-card") : null;
       if (!card) return;
+
+      // 混合触屏笔记本首次用手指按住时，立即剥离 href 防止浏览器弹出原生链接菜单
+      const link = card.querySelector(".shortcut-link");
+      if (link?.hasAttribute("href")) {
+        link.removeAttribute("href");
+        link.setAttribute("role", "link");
+        link.tabIndex = 0;
+      }
 
       cancelLongPress();
       const state = {
@@ -1845,13 +1920,14 @@ function initShortcutContextMenu() {
 
       longPressVisualTimer = window.setTimeout(() => {
         if (longPressState === state) state.card.classList.add("is-long-pressing");
-      }, 120);
+      }, 110);
 
       longPressTimer = window.setTimeout(() => {
         if (longPressState !== state) return;
         cancelLongPress();
+        window.getSelection?.()?.removeAllRanges?.();
         lastLongPressAt = Date.now();
-        suppressNextShortcutClickUntil = Date.now() + 700;
+        suppressNextShortcutClickUntil = Date.now() + 750;
         navigator.vibrate?.(12);
         openShortcutContextMenu(state.id, {
           x: state.startX,
@@ -1859,7 +1935,7 @@ function initShortcutContextMenu() {
           mode: "sheet",
           card: state.card,
         });
-      }, 460);
+      }, 400);
     },
     { passive: true },
   );
@@ -1947,12 +2023,6 @@ function initShortcutContextMenu() {
     closeShortcutContextMenu();
   });
 
-  document.addEventListener("contextmenu", (event) => {
-    if (!isShortcutContextMenuOpen()) return;
-    if (event.target instanceof Element && event.target.closest(".shortcut-card")) return;
-    closeShortcutContextMenu();
-  });
-
   document.addEventListener("keydown", (event) => {
     if (!isShortcutContextMenuOpen()) return;
     if (event.key === "Escape") {
@@ -1988,11 +2058,17 @@ function initShortcutContextMenu() {
   );
 
   window.addEventListener("resize", () => closeShortcutContextMenu(), { passive: true });
-  compactMotion.addEventListener("change", () => {
+  const syncAllShortcutCards = () => {
+    const touchMode = shouldUseCustomTouchLink();
     elements.shortcutGrid.querySelectorAll(".shortcut-card").forEach((node) => {
-      node.draggable = !compactMotion.matches;
+      node.draggable = !touchMode;
+      const link = node.querySelector(".shortcut-link");
+      const url = link?.dataset.href;
+      if (link && url) syncShortcutLinkMode(link, url);
     });
-  });
+  };
+  compactMotion.addEventListener("change", syncAllShortcutCards);
+  touchPrimary.addEventListener("change", syncAllShortcutCards);
 }
 
 motion = initMotion();
