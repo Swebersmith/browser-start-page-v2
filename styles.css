@@ -70,7 +70,9 @@
   --spotlight-surface: rgba(224, 134, 111, 0.13);
   --spotlight-border: rgba(207, 106, 82, 0.52);
   --spotlight-border-mid: rgba(237, 217, 163, 0.32);
-  --sticky-nav-bg: linear-gradient(142deg, rgba(250, 247, 242, 0.94), rgba(244, 240, 234, 0.9));
+  --sticky-nav-bg: linear-gradient(142deg, rgba(252, 250, 246, 0.86), rgba(246, 243, 237, 0.78));
+  --sticky-edge-tint: rgba(250, 247, 242, 0.92);
+  --page-edge-tint: rgba(238, 234, 226, 0.92);
 }
 
 :root[data-theme="dark"] {
@@ -123,7 +125,9 @@
   --spotlight-surface: rgba(255, 255, 255, 0.15);
   --spotlight-border: rgba(255, 255, 255, 0.78);
   --spotlight-border-mid: rgba(229, 160, 140, 0.44);
-  --sticky-nav-bg: linear-gradient(142deg, rgba(38, 46, 58, 0.93), rgba(24, 30, 39, 0.88));
+  --sticky-nav-bg: linear-gradient(142deg, rgba(32, 39, 50, 0.84), rgba(20, 25, 34, 0.78));
+  --sticky-edge-tint: rgba(26, 32, 42, 0.92);
+  --page-edge-tint: rgba(20, 24, 32, 0.92);
 }
 
 /* ---------- 基础 ---------- */
@@ -1402,7 +1406,7 @@ button {
   color: var(--coral-deep);
 }
 
-/* ---------- 工具栏 / 08. 吸顶导航 ---------- */
+/* ---------- 工具栏 / 08. 精致吸顶悬浮胶囊 + 左右边缘模糊 + 一镜到底 ---------- */
 
 .toolbar-sentinel {
   order: 3;
@@ -1415,52 +1419,170 @@ button {
 .toolbar {
   order: 3;
   position: sticky;
-  top: 14px;
+  top: 12px;
   z-index: 90;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 -10px 14px;
-  padding: 8px 10px;
-  border: 1px solid transparent;
-  border-radius: 22px;
+  width: 100%;
+  min-height: 48px;
+  margin: 0 0 14px;
+  padding: 6px 0;
+  border-radius: var(--radius-pill);
   background: transparent;
-  transition:
-    background-color 220ms var(--ease-soft),
-    border-color 220ms var(--ease-soft),
-    box-shadow 220ms var(--ease-soft);
+}
+
+/* 独立的玻璃胶囊底板：一镜到底 FLIP 缩放时只变形底板，内部文字绝不拉伸发虚 */
+.toolbar-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border: 1px solid rgba(82, 74, 64, 0.11);
+  border-radius: inherit;
+  background: var(--sticky-nav-bg);
+  box-shadow:
+    0 14px 36px rgba(68, 58, 46, 0.12),
+    0 3px 10px rgba(68, 58, 46, 0.06),
+    inset 0 1px 0 rgba(255, 253, 249, 0.9),
+    inset 0 -1px 0 rgba(82, 74, 64, 0.05);
+  backdrop-filter: blur(20px) saturate(1.8);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  pointer-events: none;
+  opacity: 0;
+  transition: box-shadow 260ms var(--ease-soft), border-color 260ms var(--ease-soft);
+}
+
+:root[data-theme="dark"] .toolbar-surface {
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.48),
+    0 3px 10px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* 胶囊顶部一道极细高光折射边 */
+.toolbar-surface::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 52%);
+  pointer-events: none;
+}
+
+.toolbar-surface::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    to right,
+    var(--sticky-edge-tint) 0%,
+    transparent 12%,
+    transparent 88%,
+    var(--sticky-edge-tint) 100%
+  );
+  transition: opacity 240ms var(--ease-soft);
+}
+
+.toolbar.is-stuck.is-page-scrolling .toolbar-surface::after {
+  opacity: 0.72;
+}
+
+:root[data-theme="dark"] .toolbar-surface::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0) 56%);
 }
 
 .toolbar.is-stuck {
-  border-color: var(--glass-border);
-  background: var(--sticky-nav-bg);
-  box-shadow: var(--glass-shadow), var(--glass-inner);
+  width: fit-content;
+  max-width: min(100%, 1040px);
+  margin: 0 auto 14px;
+  padding: 7px 10px;
+  gap: 10px;
+}
+
+.toolbar.is-stuck .toolbar-surface {
+  opacity: 1;
+}
+
+/* 吸顶态下滚动页面时，胶囊投影轻微加深增加悬浮纵深感 */
+.toolbar.is-stuck.is-page-scrolling .toolbar-surface {
+  box-shadow:
+    0 18px 44px rgba(68, 58, 46, 0.16),
+    0 4px 12px rgba(68, 58, 46, 0.08),
+    inset 0 1px 0 rgba(255, 253, 249, 0.94),
+    inset 0 -1px 0 rgba(82, 74, 64, 0.06);
+}
+
+:root[data-theme="dark"] .toolbar.is-stuck.is-page-scrolling .toolbar-surface {
+  box-shadow:
+    0 22px 52px rgba(0, 0, 0, 0.6),
+    0 4px 14px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.36);
+}
+
+.toolbar > :not(.toolbar-surface) {
+  position: relative;
+  z-index: 1;
 }
 
 .toolbar-nav {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   min-width: 0;
 }
 
+.toolbar-divider {
+  display: none;
+  flex: 0 0 1px;
+  width: 1px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+.toolbar.is-stuck .toolbar-divider {
+  display: block;
+}
+
 .sticky-search-button {
   display: none;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
-  color: var(--coral-deep);
+  min-height: 32px;
+  padding: 0 12px;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent-color) 11%, transparent);
+  box-shadow: none;
+  color: var(--accent-color);
+  font-size: 13.6px;
 }
 
 :root[data-theme="dark"] .sticky-search-button {
-  color: var(--coral);
+  background: color-mix(in srgb, var(--accent-color) 14%, transparent);
+  color: var(--accent-color);
+}
+
+.sticky-search-button:hover {
+  border-color: color-mix(in srgb, var(--accent-color) 24%, transparent);
+  background: color-mix(in srgb, var(--accent-color) 18%, transparent);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent-color) 18%, transparent);
 }
 
 .sticky-search-button svg {
-  width: 15px;
-  height: 15px;
+  width: 14.5px;
+  height: 14.5px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2.3;
@@ -1470,39 +1592,198 @@ button {
 
 .toolbar.is-stuck .sticky-search-button {
   display: inline-flex;
-  animation: sticky-chip-in 220ms var(--ease-soft) both;
 }
 
-@keyframes sticky-chip-in {
-  from {
-    opacity: 0;
-    transform: translateX(-6px) scale(0.9);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) scale(1);
-  }
+/* 分类横向滚动壳 + 左右动态光学模糊边缘 */
+.tabs-scroll-shell {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  padding: 4px 0;
+  margin: -4px 0;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  --edge-left-ratio: 0;
+  --edge-right-ratio: 0;
+  --tabs-edge-color: var(--page-edge-tint);
 }
 
-@media (max-width: 1440px) {
-  /* 中等桌面宽度吸顶时给右上角暗色/设置按钮留出安全间距，避免重叠 */
+.toolbar.is-stuck .tabs-scroll-shell {
+  padding: 2px 0;
+  margin: -2px 0;
+  --tabs-edge-color: var(--sticky-edge-tint);
+}
+
+.tabs {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-behavior: smooth;
+  padding: 3px 2px;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 calc(var(--edge-left-ratio, 0) * 34px),
+    #000 calc(100% - var(--edge-right-ratio, 0) * 34px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 calc(var(--edge-left-ratio, 0) * 34px),
+    #000 calc(100% - var(--edge-right-ratio, 0) * 34px),
+    transparent 100%
+  );
+}
+
+.tabs-scroll-shell.is-scrolling .tabs {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 calc(var(--edge-left-ratio, 0) * 44px),
+    #000 calc(100% - var(--edge-right-ratio, 0) * 44px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 calc(var(--edge-left-ratio, 0) * 44px),
+    #000 calc(100% - var(--edge-right-ratio, 0) * 44px),
+    transparent 100%
+  );
+}
+
+.tabs button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* 吸顶胶囊内去除多余的双重边框与厚底，呈现精致分段胶囊质感 */
+.toolbar.is-stuck .tabs button {
+  min-height: 32px;
+  padding: 0 13px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 13.8px;
+}
+
+.toolbar.is-stuck .tabs button:hover {
+  background: var(--hover-darken-tint);
+  color: var(--ink-strong);
+  box-shadow: none;
+}
+
+.toolbar.is-stuck .tabs button.is-active {
+  border-color: rgba(255, 255, 255, 0.42);
+  background: linear-gradient(140deg, var(--sky), var(--sky-deep));
+  color: #fff;
+  box-shadow:
+    0 6px 16px rgba(123, 169, 198, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.toolbar.is-stuck .tabs button.is-active:hover {
+  background: linear-gradient(140deg, var(--sky), var(--sky-deep));
+  color: #fff;
+  filter: brightness(0.94);
+}
+
+/* 左右边缘光学模糊与渐隐动效层：随滚动进度比例平滑呼吸显隐 */
+.tabs-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 46px;
+  pointer-events: none;
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  transition:
+    opacity 200ms var(--ease-soft),
+    transform 240ms var(--ease-soft),
+    backdrop-filter 220ms ease-out;
+}
+
+.tabs-edge-left {
+  left: 0;
+  transform-origin: left center;
+  opacity: var(--edge-left-ratio, 0);
+  transform: scaleX(calc(0.65 + var(--edge-left-ratio, 0) * 0.35));
+  background: linear-gradient(to right, var(--tabs-edge-color) 12%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 30%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 30%, transparent 100%);
+}
+
+.tabs-edge-right {
+  right: 0;
+  transform-origin: right center;
+  opacity: var(--edge-right-ratio, 0);
+  transform: scaleX(calc(0.65 + var(--edge-right-ratio, 0) * 0.35));
+  background: linear-gradient(to left, var(--tabs-edge-color) 12%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to left, #000 30%, transparent 100%);
+  mask-image: linear-gradient(to left, #000 30%, transparent 100%);
+}
+
+/* 横向条目正在滚动时，左右模糊羽化层柔和扩张并增强光学虚化 */
+.tabs-scroll-shell.is-scrolling .tabs-edge {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.tabs-scroll-shell.is-scrolling .tabs-edge-left {
+  transform: scaleX(calc(0.65 + var(--edge-left-ratio, 0) * 0.62));
+}
+
+.tabs-scroll-shell.is-scrolling .tabs-edge-right {
+  transform: scaleX(calc(0.65 + var(--edge-right-ratio, 0) * 0.62));
+}
+
+@media (max-width: 1180px) {
+  /* 较窄桌面宽度吸顶时给右上角暗色/设置按钮留出安全间距，避免重叠 */
   .toolbar.is-stuck {
-    margin-right: 60px;
+    max-width: calc(100% - 60px);
+    margin: 0 60px 14px 0;
   }
 }
 
-.tabs,
 .actions {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
-}
-
-/* 管理操作与分类标签做轻量区分：靠右对齐、图标 + 虚线边框的轻量操作态 */
-.actions {
   margin-left: auto;
   justify-content: flex-end;
+}
+
+/* 吸顶胶囊内的管理操作更紧凑精致 */
+.toolbar.is-stuck .actions {
+  margin-left: 0;
+  gap: 6px;
+}
+
+.toolbar.is-stuck .actions .action-ghost {
+  min-height: 32px;
+  padding: 0 11px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 13.4px;
+}
+
+.toolbar.is-stuck .actions .action-ghost:hover {
+  border-color: var(--glass-border);
+  background: var(--hover-darken-tint);
+  box-shadow: none;
 }
 
 .actions .action-ghost {
@@ -3136,41 +3417,50 @@ html:has(.shortcut-context-menu.is-sheet.is-open) {
     align-items: stretch;
     flex-direction: column;
     top: 10px;
-    margin: 0 -6px 14px;
-    padding: 8px 6px;
+    gap: 10px;
+    margin: 0 0 14px;
+    padding: 6px 0;
+    border-radius: 22px;
   }
 
   .toolbar.is-stuck {
     flex-direction: row;
     align-items: center;
     flex-wrap: nowrap;
-    gap: 8px;
-    margin: 0 50px 14px 0;
-    padding: 7px 10px;
-    border-radius: 18px;
+    gap: 6px;
+    width: fit-content;
+    max-width: calc(100% - 52px);
+    min-height: 44px;
+    margin: 0 52px 14px 0;
+    padding: 6px 8px;
+    border-radius: var(--radius-pill);
   }
 
   .toolbar.is-stuck .toolbar-nav {
     flex: 1 1 auto;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
+    min-width: 0;
+    gap: 6px;
   }
 
-  .toolbar.is-stuck .tabs {
-    flex-wrap: nowrap;
-  }
-
-  .toolbar.is-stuck .tabs button,
-  .toolbar.is-stuck .sticky-search-button {
-    flex: 0 0 auto;
-    min-height: 32px;
-    padding: 0 11px;
-    font-size: 13.5px;
-  }
-
+  .toolbar.is-stuck .toolbar-divider-trail,
   .toolbar.is-stuck .actions {
     display: none;
+  }
+
+  .toolbar.is-stuck .sticky-search-button {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .toolbar.is-stuck .tabs button {
+    min-height: 30px;
+    padding: 0 11px;
+    font-size: 13.2px;
+  }
+
+  .tabs-edge {
+    width: 32px;
   }
 
   .actions {
@@ -3263,7 +3553,8 @@ html:has(.shortcut-context-menu.is-sheet.is-open) {
   .dialog-card,
   .page-control,
   .back-to-top,
-  .toolbar.is-stuck,
+  .toolbar-surface,
+  .tabs-edge,
   .settings-value,
   .quote-refresh,
   .engine-menu,
@@ -3275,7 +3566,7 @@ html:has(.shortcut-context-menu.is-sheet.is-open) {
 
   .glass-card,
   .dialog-card,
-  .toolbar.is-stuck,
+  .toolbar.is-stuck .toolbar-surface,
   .shortcut-context-menu {
     background: var(--glass-solid);
   }

@@ -1293,6 +1293,7 @@ function renderCategories() {
     });
     elements.categoryTabs.append(button);
   });
+  motion?.refreshStickyNav();
 }
 
 function updateCategoryTabs() {
@@ -1306,6 +1307,7 @@ function setCategory(category) {
   selectedCategory = category;
   updateCategoryTabs();
   renderShortcuts({ animate: true });
+  motion?.centerActiveTab();
   motion?.scrollToShortcutsIfStuck();
 }
 

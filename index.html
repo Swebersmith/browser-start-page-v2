@@ -101,6 +101,7 @@
       <!-- 快捷方式 -->
       <div id="toolbarSentinel" class="toolbar-sentinel" aria-hidden="true"></div>
       <section class="toolbar" id="toolbar" aria-label="快捷方式工具">
+        <div class="toolbar-surface" aria-hidden="true"></div>
         <div class="toolbar-nav">
           <button
             type="button"
@@ -117,8 +118,14 @@
             </svg>
             <span>搜索</span>
           </button>
-          <div class="tabs" id="categoryTabs"></div>
+          <span class="toolbar-divider toolbar-divider-lead" aria-hidden="true"></span>
+          <div class="tabs-scroll-shell" id="tabsScrollShell">
+            <div class="tabs" id="categoryTabs"></div>
+            <span class="tabs-edge tabs-edge-left" aria-hidden="true"></span>
+            <span class="tabs-edge tabs-edge-right" aria-hidden="true"></span>
+          </div>
         </div>
+        <span class="toolbar-divider toolbar-divider-trail" aria-hidden="true"></span>
         <div class="actions" role="group" aria-label="快捷方式管理">
           <button type="button" id="addShortcutButton" class="action-ghost">
             <svg viewBox="0 0 24 24" aria-hidden="true">

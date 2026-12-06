@@ -400,55 +400,288 @@ function createScrollReveal() {
   };
 }
 
-/* ---------- 08. 导航吸顶（Sticky Navbar） ---------- */
+/* ---------- 08. 导航吸顶（一镜到底 FLIP 过渡 + 左右边缘模糊动效） ---------- */
 
 function createStickyToolbar() {
   const toolbar = document.querySelector("#toolbar");
+  const surface = toolbar?.querySelector(".toolbar-surface");
   const sentinel = document.querySelector("#toolbarSentinel");
   const stickySearchButton = document.querySelector("#stickySearchButton");
+  const dividers = toolbar ? Array.from(toolbar.querySelectorAll(".toolbar-divider")) : [];
+  const tabsShell = document.querySelector("#tabsScrollShell");
+  const tabsTrack = document.querySelector("#categoryTabs");
   const searchInput = document.querySelector("#searchInput");
   const shortcutGrid = document.querySelector("#shortcutGrid");
 
   if (!toolbar || !sentinel) {
     return {
       isStuck: () => false,
+      refreshNav: () => undefined,
+      centerActiveTab: () => undefined,
       scrollToShortcutsIfStuck: () => undefined,
     };
   }
 
+  const FLIP_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const activeAnimations = new Set();
   let stuck = false;
+  let tabsScrollRaf = 0;
+  let tabsScrollIdleTimer = 0;
+  let pageScrollIdleTimer = 0;
+  let stickyCheckRaf = 0;
+
+  function canMorph() {
+    return !reducedMotion.matches && !document.hidden && typeof Element.prototype.animate === "function";
+  }
+
+  function runMorph(node, frames, options) {
+    if (!node) return null;
+    const animation = node.animate(frames, { easing: FLIP_EASE, ...options });
+    activeAnimations.add(animation);
+    const release = () => activeAnimations.delete(animation);
+    animation.finished.then(release, release);
+    return animation;
+  }
+
+  function cancelMorphs() {
+    activeAnimations.forEach((animation) => animation.cancel());
+    activeAnimations.clear();
+  }
+
+  function updateTabEdges() {
+    tabsScrollRaf = 0;
+    if (!tabsShell || !tabsTrack) return;
+
+    const maxScroll = Math.max(0, tabsTrack.scrollWidth - tabsTrack.clientWidth);
+    const scrollLeft = Math.max(0, Math.min(maxScroll, tabsTrack.scrollLeft));
+    const hasOverflow = maxScroll > 2;
+    const leftRatio = hasOverflow ? Math.min(1, scrollLeft / 28) : 0;
+    const rightRatio = hasOverflow ? Math.min(1, (maxScroll - scrollLeft) / 28) : 0;
+
+    tabsShell.style.setProperty("--edge-left-ratio", leftRatio.toFixed(3));
+    tabsShell.style.setProperty("--edge-right-ratio", rightRatio.toFixed(3));
+    tabsShell.dataset.overflowLeft = String(leftRatio > 0.02);
+    tabsShell.dataset.overflowRight = String(rightRatio > 0.02);
+  }
+
+  function scheduleTabEdges() {
+    if (!tabsScrollRaf) tabsScrollRaf = window.requestAnimationFrame(updateTabEdges);
+  }
+
+  function markTabsScrolling() {
+    if (!tabsShell) return;
+    tabsShell.classList.add("is-scrolling");
+    window.clearTimeout(tabsScrollIdleTimer);
+    tabsScrollIdleTimer = window.setTimeout(() => {
+      tabsShell.classList.remove("is-scrolling");
+    }, 180);
+  }
+
+  function markPageScrolling() {
+    if (!stuck) return;
+    toolbar.classList.add("is-page-scrolling");
+    window.clearTimeout(pageScrollIdleTimer);
+    pageScrollIdleTimer = window.setTimeout(() => {
+      toolbar.classList.remove("is-page-scrolling");
+    }, 200);
+  }
+
+  function centerActiveTab() {
+    if (!tabsTrack) return;
+    if (tabsTrack.scrollWidth <= tabsTrack.clientWidth + 2) return;
+    const active = tabsTrack.querySelector("button.is-active");
+    if (!active) return;
+    active.scrollIntoView({
+      behavior: reducedMotion.matches ? "auto" : "smooth",
+      inline: "center",
+      block: "nearest",
+    });
+    scheduleTabEdges();
+  }
+
+  function collectMovingItems() {
+    const items = [];
+    if (tabsTrack) items.push(...tabsTrack.querySelectorAll("button"));
+    toolbar.querySelectorAll(".actions > button:not([hidden])").forEach((btn) => items.push(btn));
+    return items;
+  }
 
   const setStuck = (next) => {
     if (stuck === next) return;
+    const animate = canMorph();
+    const isCompact = window.matchMedia("(max-width: 720px)").matches;
+    const duration = isCompact ? 320 : 420;
+
+    // 1. FIRST：在取消旧动画前记录所有元素当前的真实视觉位置，确保半途折返也一镜到底
+    let surfaceBefore = null;
+    const beforeRects = new Map();
+    if (animate) {
+      surfaceBefore = (surface || toolbar).getBoundingClientRect();
+      collectMovingItems().forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) beforeRects.set(el, rect);
+      });
+      cancelMorphs();
+    }
+
+    // 2. 切换吸顶布局状态
     stuck = next;
     toolbar.classList.toggle("is-stuck", stuck);
+    if (!stuck) toolbar.classList.remove("is-page-scrolling");
     if (stickySearchButton) {
       stickySearchButton.tabIndex = stuck ? 0 : -1;
       stickySearchButton.setAttribute("aria-hidden", String(!stuck));
     }
+    updateTabEdges();
+
+    if (!animate) return;
+
+    // 3. LAST：读取目标布局位置
+    const surfaceAfter = (surface || toolbar).getBoundingClientRect();
+    const moves = [];
+    beforeRects.forEach((before, el) => {
+      const after = el.getBoundingClientRect();
+      if (!after.width || !after.height) return;
+      const dx = before.left - after.left;
+      const dy = before.top - after.top;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+        moves.push({ el, dx, dy });
+      }
+    });
+
+    // 4. INVERT & PLAY：独立变形玻璃胶囊底板，所有导航按钮纯位移平滑滑入新位置
+    if (surface && surfaceBefore && surfaceAfter.width > 0 && surfaceAfter.height > 0) {
+      const dx = surfaceBefore.left - surfaceAfter.left;
+      const dy = surfaceBefore.top - surfaceAfter.top;
+      const sx = Math.max(0.2, surfaceBefore.width / surfaceAfter.width);
+      const sy = Math.max(0.2, surfaceBefore.height / surfaceAfter.height);
+      const fromTransform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+
+      if (stuck) {
+        runMorph(
+          surface,
+          [
+            { transform: fromTransform, opacity: 0.12, transformOrigin: "0 0" },
+            { transform: "translate3d(0, 0, 0) scale(1, 1)", opacity: 1, transformOrigin: "0 0" },
+          ],
+          { duration },
+        );
+      } else {
+        runMorph(
+          surface,
+          [
+            { transform: fromTransform, opacity: 1, transformOrigin: "0 0" },
+            { transform: "translate3d(0, 0, 0) scale(1, 1)", opacity: 0, transformOrigin: "0 0" },
+          ],
+          { duration: Math.round(duration * 0.82) },
+        );
+      }
+    }
+
+    moves.forEach(({ el, dx, dy }) => {
+      runMorph(
+        el,
+        [
+          { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` },
+          { transform: "translate3d(0, 0, 0)" },
+        ],
+        { duration },
+      );
+    });
+
+    if (stuck) {
+      if (stickySearchButton) {
+        runMorph(
+          stickySearchButton,
+          [
+            { opacity: 0, transform: "translate3d(-10px, 0, 0) scale(0.84)" },
+            { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
+          ],
+          { duration: Math.round(duration * 0.82), delay: 45, fill: "backwards" },
+        );
+      }
+      dividers.forEach((divider) => {
+        if (getComputedStyle(divider).display === "none") return;
+        runMorph(
+          divider,
+          [
+            { opacity: 0, transform: "scaleY(0.3)" },
+            { opacity: 1, transform: "scaleY(1)" },
+          ],
+          { duration: 280, delay: 70, fill: "backwards" },
+        );
+      });
+    }
+  };
+
+  // 带 8px 迟滞死区的吸顶判定，避免停在临界点时来回抖动
+  const evaluateSticky = () => {
+    stickyCheckRaf = 0;
+    const top = sentinel.getBoundingClientRect().top;
+    if (!stuck && top <= 12) {
+      setStuck(true);
+    } else if (stuck && top >= 20) {
+      setStuck(false);
+    }
+  };
+
+  const scheduleStickyCheck = () => {
+    markPageScrolling();
+    if (!stickyCheckRaf) stickyCheckRaf = window.requestAnimationFrame(evaluateSticky);
   };
 
   if (typeof IntersectionObserver === "function") {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        const shouldStick = !entry.isIntersecting && entry.boundingClientRect.top < 20;
-        setStuck(shouldStick);
-      },
-      {
-        threshold: 0,
-        rootMargin: "-14px 0px 0px 0px",
-      },
-    );
+    const observer = new IntersectionObserver(scheduleStickyCheck, {
+      threshold: 0,
+      rootMargin: "-12px 0px 0px 0px",
+    });
     observer.observe(sentinel);
-  } else {
-    window.addEventListener(
-      "scroll",
-      () => setStuck(sentinel.getBoundingClientRect().top < 14),
-      { passive: true },
-    );
   }
+  window.addEventListener("scroll", scheduleStickyCheck, { passive: true });
+  window.addEventListener("resize", () => {
+    scheduleStickyCheck();
+    scheduleTabEdges();
+  }, { passive: true });
+
+  tabsTrack?.addEventListener(
+    "scroll",
+    () => {
+      markTabsScrolling();
+      scheduleTabEdges();
+    },
+    { passive: true },
+  );
+
+  // 分类较多横向溢出时，支持鼠标滚轮平滑左右滚动并驱动两侧边缘模糊
+  tabsTrack?.addEventListener(
+    "wheel",
+    (event) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const maxScroll = tabsTrack.scrollWidth - tabsTrack.clientWidth;
+      if (maxScroll <= 2) return;
+      const canLeft = tabsTrack.scrollLeft > 0;
+      const canRight = tabsTrack.scrollLeft < maxScroll - 1;
+      if ((event.deltaY < 0 && canLeft) || (event.deltaY > 0 && canRight)) {
+        event.preventDefault();
+        markTabsScrolling();
+        tabsTrack.scrollBy({
+          left: event.deltaY * 1.15,
+          behavior: reducedMotion.matches ? "auto" : "smooth",
+        });
+      }
+    },
+    { passive: false },
+  );
+
+  if (tabsTrack && typeof ResizeObserver === "function") {
+    const resizeObs = new ResizeObserver(scheduleTabEdges);
+    resizeObs.observe(tabsTrack);
+    if (tabsShell) resizeObs.observe(tabsShell);
+  }
+
+  reducedMotion.addEventListener("change", () => {
+    if (reducedMotion.matches) cancelMorphs();
+  });
 
   stickySearchButton?.addEventListener("click", () => {
     smoothScrollTo(0);
@@ -460,8 +693,13 @@ function createStickyToolbar() {
     );
   });
 
+  evaluateSticky();
+  scheduleTabEdges();
+
   return {
     isStuck: () => stuck,
+    refreshNav: scheduleTabEdges,
+    centerActiveTab,
     scrollToShortcutsIfStuck() {
       if (!stuck || !shortcutGrid) return;
       const gridTop = shortcutGrid.getBoundingClientRect().top;
@@ -565,6 +803,8 @@ export function initMotion() {
     staggerDropdown: staggerChildren,
     observeRevealGroup: scrollReveal.observeGroup,
     scrollToShortcutsIfStuck: stickyToolbar.scrollToShortcutsIfStuck,
+    refreshStickyNav: stickyToolbar.refreshNav,
+    centerActiveTab: stickyToolbar.centerActiveTab,
     invalidateSpotlight() {
       spotlight?.invalidateCache();
     },
