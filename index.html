@@ -82,7 +82,7 @@
           </div>
 
           <div class="search-input-wrap">
-            <span class="sr-only">搜索内容或网址</span>
+            <span class="sr-only">搜索内容、网址或快捷方式</span>
             <svg class="search-glyph" viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="11" cy="11" r="7"></circle>
               <path d="m20 20-3.5-3.5"></path>
@@ -90,15 +90,41 @@
             <input
               id="searchInput"
               type="text"
-              aria-label="Search"
+              aria-label="搜索内容、网址或快捷方式"
               autocomplete="off"
-              placeholder="搜点什么，或者粘贴一个网址"
+              placeholder="搜点什么、网址，或搜快捷方式"
               autofocus
             />
+            <div class="search-inline-actions">
+              <button
+                type="button"
+                id="searchClearButton"
+                class="search-clear-button"
+                aria-label="清空搜索内容"
+                title="清空"
+                hidden
+              >×</button>
+              <button
+                type="button"
+                id="searchScopeToggle"
+                class="search-scope-toggle"
+                aria-pressed="false"
+                aria-label="仅搜索已添加的快捷方式"
+                title="切换为仅搜索快捷方式"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
+                  <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
+                  <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
+                  <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
+                </svg>
+                <span>快捷</span>
+              </button>
+            </div>
             <div class="search-history" id="searchHistory" aria-hidden="true"></div>
           </div>
 
-          <button class="search-button" type="submit">出发</button>
+          <button id="searchSubmitButton" class="search-button" type="submit">出发</button>
 
         </form>
 
