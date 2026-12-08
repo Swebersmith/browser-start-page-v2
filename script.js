@@ -824,7 +824,12 @@ function renderSearchHistory() {
       searchButton.tabIndex = -1;
       searchButton.className = "history-query";
       searchButton.dataset.searchOption = "history";
-      appendHighlightedText(searchButton, query, rawQuery);
+      searchButton.innerHTML =
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5v4.8l3.2 1.8"></path></svg>';
+      const queryText = document.createElement("span");
+      queryText.className = "history-query-text";
+      appendHighlightedText(queryText, query, rawQuery);
+      searchButton.append(queryText);
       searchButton.addEventListener("mousedown", (event) => {
         if (lastSearchPanelPointerType === "mouse") {
           event.preventDefault();

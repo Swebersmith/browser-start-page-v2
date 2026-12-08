@@ -30,7 +30,7 @@
   --glass-bg: linear-gradient(142deg, rgba(252, 250, 246, 0.88), rgba(248, 245, 239, 0.74));
   --glass-bg-soft: linear-gradient(142deg, rgba(252, 250, 246, 0.78), rgba(248, 245, 239, 0.64));
   /* 下拉菜单用近实心底：父级也有 backdrop-filter，子级模糊拿不到卡片外的背景 */
-  --menu-bg: rgba(250, 247, 242, 0.98);
+  --menu-bg: rgba(250, 247, 242, 0.99);
   --menu-sheen: linear-gradient(160deg, rgba(255, 253, 249, 0.48), rgba(255, 253, 249, 0) 58%);
   /* 移动端性能降级用的不透明替代色 */
   --glass-solid: linear-gradient(142deg, rgba(252, 250, 246, 0.95), rgba(247, 244, 238, 0.88));
@@ -96,7 +96,7 @@
 
   --glass-bg: linear-gradient(142deg, rgba(74, 86, 102, 0.6), rgba(30, 36, 46, 0.44));
   --glass-bg-soft: linear-gradient(142deg, rgba(66, 78, 94, 0.5), rgba(26, 32, 41, 0.36));
-  --menu-bg: rgba(28, 34, 43, 0.97);
+  --menu-bg: rgba(25, 30, 39, 0.99);
   --menu-sheen: linear-gradient(160deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 58%);
   --glass-solid: linear-gradient(142deg, rgba(74, 86, 102, 0.93), rgba(34, 41, 52, 0.89));
   --glass-solid-soft: linear-gradient(142deg, rgba(66, 78, 94, 0.91), rgba(30, 37, 47, 0.87));
@@ -931,7 +931,8 @@ button {
   padding: 8px;
   border: 1px solid var(--glass-border);
   border-radius: 20px;
-  background: var(--menu-sheen), var(--menu-bg);
+  background-color: var(--menu-bg);
+  background-image: var(--menu-sheen);
   box-shadow: var(--glass-shadow), var(--glass-inner);
   backdrop-filter: blur(18px) saturate(1.7);
   -webkit-backdrop-filter: blur(18px) saturate(1.7);
@@ -1363,15 +1364,16 @@ button {
   z-index: 310;
   display: grid;
   width: 100%;
-  max-height: min(440px, 60dvh);
+  max-height: min(440px, 62dvh);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  gap: 6px;
+  gap: 5px;
   padding: 10px;
   border: 1px solid var(--glass-border);
-  border-radius: 18px;
-  background: var(--menu-sheen), var(--menu-bg);
+  border-radius: 20px;
+  background-color: var(--menu-bg);
+  background-image: var(--menu-sheen);
   box-shadow: var(--glass-shadow), var(--glass-inner);
   backdrop-filter: blur(18px) saturate(1.7);
   -webkit-backdrop-filter: blur(18px) saturate(1.7);
@@ -1402,36 +1404,37 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 2px 6px;
+  padding: 3px 8px 2px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.8px;
   font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .search-panel-heading + .search-panel-heading,
 .search-panel-heading.has-divider {
-  margin-top: 4px;
-  padding-top: 8px;
+  margin-top: 6px;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
 }
 
 .search-panel-heading small {
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: 11.2px;
   font-weight: 600;
 }
 
 .search-shortcut-item {
   display: grid;
   width: 100%;
-  min-height: 44px;
-  grid-template-columns: 30px minmax(0, 1fr) auto;
+  min-height: 48px;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
+  gap: 11px;
+  padding: 7px 10px;
   border: 1px solid transparent;
   border-radius: 13px;
-  background: rgba(255, 255, 255, 0.44);
+  background: rgba(59, 57, 54, 0.032);
   color: var(--ink);
   text-align: left;
   cursor: pointer;
@@ -1446,7 +1449,7 @@ button {
 }
 
 :root[data-theme="dark"] .search-shortcut-item {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.045);
 }
 
 .search-history.is-open .search-shortcut-item {
@@ -1458,43 +1461,60 @@ button {
 .search-shortcut-item.is-keyboard-active {
   transform: translateY(var(--hover-lift));
   border-color: var(--glass-border);
-  background: color-mix(in srgb, rgba(255, 255, 255, 0.72) 92%, var(--ink-strong) 8%);
-  box-shadow: 0 8px 18px rgba(126, 100, 74, 0.14);
+  background: rgba(59, 57, 54, 0.075);
+  box-shadow: 0 6px 16px rgba(126, 100, 74, 0.1);
 }
 
 :root[data-theme="dark"] .search-shortcut-item:hover,
 :root[data-theme="dark"] .search-shortcut-item.is-keyboard-active {
-  border-color: rgba(255, 255, 255, 0.16);
-  background: color-mix(in srgb, rgba(255, 255, 255, 0.15) 92%, #000 8%);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.36);
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
 }
 
 .search-shortcut-icon {
   position: relative;
   display: grid;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   place-items: center;
   overflow: hidden;
-  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 10px;
   color: #fff;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  line-height: 1;
+  text-transform: uppercase;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
 .search-shortcut-icon.has-favicon {
-  background: rgba(255, 255, 255, 0.88) !important;
-  border: 1px solid var(--line);
+  background: rgba(252, 250, 246, 0.94) !important;
+  border-color: rgba(82, 74, 64, 0.1);
 }
 
 :root[data-theme="dark"] .search-shortcut-icon.has-favicon {
-  background: rgba(255, 255, 255, 0.12) !important;
+  background: rgba(252, 250, 246, 0.92) !important;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.search-shortcut-icon .shortcut-fallback,
+.search-shortcut-icon img {
+  grid-area: 1 / 1;
+}
+
+.search-shortcut-icon .shortcut-fallback {
+  line-height: 1;
+}
+
+.search-shortcut-icon .shortcut-fallback[hidden] {
+  display: none;
 }
 
 .search-shortcut-icon img {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   object-fit: contain;
   pointer-events: none;
 }
@@ -1502,7 +1522,7 @@ button {
 .search-shortcut-copy {
   display: grid;
   min-width: 0;
-  gap: 1px;
+  gap: 2px;
 }
 
 .search-shortcut-title {
@@ -1515,8 +1535,9 @@ button {
 .search-shortcut-title strong {
   overflow: hidden;
   color: var(--ink-strong);
-  font-size: 14.5px;
+  font-size: 14.2px;
   font-weight: 800;
+  line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1524,33 +1545,34 @@ button {
 .search-shortcut-pin {
   flex: 0 0 auto;
   color: var(--butter-deep);
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1;
 }
 
 .search-shortcut-copy small {
   overflow: hidden;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.8px;
   font-weight: 600;
+  line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .search-shortcut-cat {
   flex: 0 0 auto;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: rgba(166, 201, 222, 0.24);
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(59, 57, 54, 0.06);
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
 }
 
 :root[data-theme="dark"] .search-shortcut-cat {
-  background: rgba(123, 163, 189, 0.18);
-  color: var(--ink);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
 }
 
 .search-match-mark {
@@ -1567,13 +1589,23 @@ button {
 .history-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: 4px;
   align-items: center;
+  padding: 2px 4px 2px 2px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: rgba(59, 57, 54, 0.026);
   opacity: 0;
   transform: translateY(-5px);
   transition:
     opacity 180ms ease-out var(--menu-delay, 0ms),
-    transform 200ms var(--ease-soft) var(--menu-delay, 0ms);
+    transform 200ms var(--ease-soft) var(--menu-delay, 0ms),
+    background-color var(--hover-duration) var(--hover-ease),
+    border-color var(--hover-duration) var(--hover-ease);
+}
+
+:root[data-theme="dark"] .history-item {
+  background: rgba(255, 255, 255, 0.038);
 }
 
 .search-history.is-open .history-item {
@@ -1581,51 +1613,80 @@ button {
   transform: translateY(0);
 }
 
+.history-item:hover,
+.history-item:has(.history-query.is-keyboard-active) {
+  border-color: var(--glass-border);
+  background: rgba(59, 57, 54, 0.065);
+}
+
+:root[data-theme="dark"] .history-item:hover,
+:root[data-theme="dark"] .history-item:has(.history-query.is-keyboard-active) {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.09);
+}
+
 .history-item button {
-  min-height: 34px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-pill);
-  padding: 0 12px;
-  background: rgba(255, 255, 255, 0.42);
+  min-height: 36px;
+  border: 0;
+  border-radius: 10px;
+  padding: 0 10px;
+  background: transparent;
   color: var(--ink);
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14px;
   cursor: pointer;
   transition:
-    transform var(--hover-duration) var(--hover-ease),
     background-color var(--hover-duration) var(--hover-ease),
-    box-shadow var(--hover-duration) var(--hover-ease);
-}
-
-:root[data-theme="dark"] .history-item button {
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.history-item button:hover,
-.history-item .history-query.is-keyboard-active {
-  transform: translateY(var(--hover-lift));
-  background: color-mix(in srgb, rgba(255, 255, 255, 0.62) 92%, var(--ink-strong) 8%);
-  box-shadow: 0 8px 18px rgba(126, 100, 74, 0.14);
-}
-
-:root[data-theme="dark"] .history-item button:hover,
-:root[data-theme="dark"] .history-item .history-query.is-keyboard-active {
-  background: color-mix(in srgb, rgba(255, 255, 255, 0.14) 92%, #000 8%);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.36);
+    color var(--hover-duration) var(--hover-ease);
 }
 
 .history-item .history-query {
-  overflow: hidden;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
   text-align: left;
+}
+
+.history-item .history-query svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.history-item .history-query-text {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .history-item .history-remove {
-  width: 34px;
+  display: grid;
+  width: 32px;
+  min-height: 32px;
+  place-items: center;
   padding: 0;
-  color: var(--coral-deep);
+  border-radius: 9px;
+  color: var(--faint);
+  font-size: 16px;
+  line-height: 1;
   touch-action: manipulation;
+}
+
+.history-item .history-remove:hover {
+  background: rgba(224, 134, 111, 0.16);
+  color: var(--coral-deep);
+}
+
+:root[data-theme="dark"] .history-item .history-remove:hover {
+  background: rgba(229, 160, 140, 0.16);
+  color: var(--coral);
 }
 
 /* ---------- 工具栏 / 08. 精致吸顶悬浮胶囊 + 左右边缘模糊 + 一镜到底 ---------- */
@@ -3288,7 +3349,8 @@ html.has-scroll-reveal [data-reveal="visible"] {
   padding: 10px;
   border: 1px solid var(--glass-border);
   border-radius: 20px;
-  background: var(--menu-sheen), var(--menu-bg);
+  background-color: var(--menu-bg);
+  background-image: var(--menu-sheen);
   color: var(--ink);
   box-shadow:
     0 22px 54px rgba(42, 40, 37, 0.18),
