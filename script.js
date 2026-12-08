@@ -1862,9 +1862,23 @@ function renderShortcuts({ animate = false, reveal = false } = {}) {
     pinButton.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
+      if (shouldUseCustomTouchLink()) return;
       toggleShortcutPin(shortcut.id);
     });
-    editButton.addEventListener("click", () => openDialog(shortcut.id));
+    editButton.addEventListener("click", (event) => {
+      if (shouldUseCustomTouchLink()) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      openDialog(shortcut.id);
+    });
+    if (shouldUseCustomTouchLink()) {
+      pinButton.tabIndex = -1;
+      editButton.tabIndex = -1;
+      pinButton.setAttribute("aria-hidden", "true");
+      editButton.setAttribute("aria-hidden", "true");
+    }
     node.addEventListener("dragstart", (event) => {
       draggedShortcutId = shortcut.id;
       node.classList.add("is-dragging");
@@ -2705,11 +2719,21 @@ function initShortcutContextMenu() {
   );
   const syncAllShortcutCards = () => {
     const touchMode = shouldUseCustomTouchLink();
+    const gridFiltered = isShortcutGridFiltered();
     elements.shortcutGrid.querySelectorAll(".shortcut-card").forEach((node) => {
-      node.draggable = !touchMode;
+      node.draggable = !touchMode && !gridFiltered;
       const link = node.querySelector(".shortcut-link");
       const url = link?.dataset.href;
       if (link && url) syncShortcutLinkMode(link, url);
+      node.querySelectorAll(".pin-shortcut, .edit-shortcut").forEach((btn) => {
+        if (touchMode) {
+          btn.tabIndex = -1;
+          btn.setAttribute("aria-hidden", "true");
+        } else {
+          btn.removeAttribute("tabindex");
+          btn.removeAttribute("aria-hidden");
+        }
+      });
     });
   };
   compactMotion.addEventListener("change", syncAllShortcutCards);

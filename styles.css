@@ -2516,6 +2516,7 @@ button {
   font-weight: 800;
   line-height: 1;
   opacity: 0;
+  pointer-events: none;
   transition: opacity 0.2s ease;
 }
 
@@ -2523,6 +2524,7 @@ button {
 .pin-shortcut:focus-visible,
 .shortcut-card.is-pinned .pin-shortcut {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .pin-shortcut[aria-pressed="false"] {
@@ -2543,12 +2545,14 @@ button {
   font-size: 12.6px;
   font-weight: 700;
   opacity: 0;
+  pointer-events: none;
   transition: opacity 0.2s ease;
 }
 
 .shortcut-card:hover .edit-shortcut,
 .edit-shortcut:focus-visible {
   opacity: 1;
+  pointer-events: auto;
 }
 
 :root[data-theme="dark"] .pin-shortcut,
@@ -3986,6 +3990,20 @@ html:has(.shortcut-context-menu.is-sheet.is-open) {
   .grain-layer {
     display: none;
   }
+
+  /* 移动端与窄屏统一用长按弹层操作，关闭角落编辑/收藏按钮点击区 */
+  .shortcut-card .pin-shortcut,
+  .shortcut-card .edit-shortcut,
+  .shortcut-card:hover .pin-shortcut,
+  .shortcut-card:hover .edit-shortcut,
+  .shortcut-card.is-pinned .pin-shortcut {
+    pointer-events: none;
+  }
+
+  .shortcut-card .edit-shortcut,
+  .shortcut-card:not(.is-pinned) .pin-shortcut {
+    display: none;
+  }
 }
 
 /* 触摸设备没有真正的 hover：避免点一下之后卡片卡在「悬浮」状态 */
@@ -4039,9 +4057,18 @@ html:has(.shortcut-context-menu.is-sheet.is-open) {
     display: none;
   }
 
+  /* 移动端统一通过长按底部抽屉执行收藏与编辑，禁止角落隐形按钮拦截点击 */
+  .shortcut-card .pin-shortcut,
+  .shortcut-card .edit-shortcut,
   .shortcut-card:hover .pin-shortcut,
-  .shortcut-card:hover .edit-shortcut {
-    opacity: 0;
+  .shortcut-card:hover .edit-shortcut,
+  .shortcut-card.is-pinned .pin-shortcut {
+    pointer-events: none;
+  }
+
+  .shortcut-card .edit-shortcut,
+  .shortcut-card:not(.is-pinned) .pin-shortcut {
+    display: none;
   }
 
   .shortcut-card.is-pinned .pin-shortcut {
