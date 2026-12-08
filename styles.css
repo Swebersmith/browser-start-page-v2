@@ -1114,7 +1114,7 @@ button {
   min-height: 62px;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-inner);
-  padding: 0 88px 0 46px;
+  padding: 0 16px 0 46px;
   background: rgba(255, 255, 255, 0.56);
   color: var(--ink);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
@@ -1125,21 +1125,14 @@ button {
 }
 
 .search-input-wrap.has-value input {
-  padding-right: 120px;
-}
-
-.search-inline-actions {
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transform: translateY(-50%);
+  padding-right: 46px;
 }
 
 .search-clear-button {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  z-index: 2;
   display: inline-grid;
   width: 28px;
   height: 28px;
@@ -1153,6 +1146,7 @@ button {
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
+  transform: translateY(-50%);
   transition:
     transform var(--hover-duration) var(--hover-ease),
     background-color var(--hover-duration) var(--hover-ease),
@@ -1164,7 +1158,7 @@ button {
 }
 
 .search-clear-button:hover {
-  transform: scale(1.06);
+  transform: translateY(-50%) scale(1.06);
   background: rgba(59, 57, 54, 0.14);
   color: var(--ink-strong);
 }
@@ -1176,66 +1170,6 @@ button {
 :root[data-theme="dark"] .search-clear-button:hover {
   background: rgba(255, 255, 255, 0.18);
   color: var(--ink-strong);
-}
-
-.search-scope-toggle {
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  gap: 5px;
-  padding: 0 10px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.52);
-  color: var(--muted);
-  font-size: 12.8px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    transform var(--hover-duration) var(--hover-ease),
-    background-color var(--hover-duration) var(--hover-ease),
-    border-color var(--hover-duration) var(--hover-ease),
-    color var(--hover-duration) var(--hover-ease),
-    box-shadow var(--hover-duration) var(--hover-ease);
-}
-
-.search-scope-toggle svg {
-  width: 13px;
-  height: 13px;
-  flex: 0 0 13px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-}
-
-.search-scope-toggle:hover {
-  transform: translateY(-1px);
-  color: var(--ink-strong);
-  background: rgba(255, 255, 255, 0.78);
-}
-
-:root[data-theme="dark"] .search-scope-toggle {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-:root[data-theme="dark"] .search-scope-toggle:hover {
-  background: rgba(255, 255, 255, 0.15);
-}
-
-.search-scope-toggle.is-active {
-  border-color: rgba(255, 255, 255, 0.42);
-  background: linear-gradient(140deg, var(--sky), var(--sky-deep));
-  color: #fff;
-  box-shadow:
-    0 6px 14px rgba(123, 169, 198, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-
-.search-scope-toggle.is-active:hover {
-  color: #fff;
-  background: linear-gradient(140deg, var(--sky), var(--sky-deep));
-  filter: brightness(0.95);
 }
 
 .search-input-wrap input::placeholder {
@@ -1628,58 +1562,6 @@ button {
 
 :root[data-theme="dark"] .search-match-mark {
   background: rgba(229, 160, 140, 0.26);
-}
-
-.search-panel-empty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 8px;
-  color: var(--muted);
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.search-panel-fallback {
-  min-height: 30px;
-  padding: 0 11px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-pill);
-  background: var(--glass-flat);
-  color: var(--coral-deep);
-  font-size: 12.6px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.shortcut-grid-empty {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 28px 18px;
-  border: 1px dashed var(--glass-edge);
-  border-radius: var(--radius-inner);
-  color: var(--muted);
-  font-size: 14.5px;
-  font-weight: 700;
-  text-align: center;
-}
-
-.shortcut-grid-empty button {
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-pill);
-  background: var(--glass-flat);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
 }
 
 .history-item {
@@ -4079,8 +3961,6 @@ html:has(.shortcut-context-menu.is-sheet.is-open) {
   .engine-select.is-open .engine-option:hover,
   .history-item button:hover,
   .search-shortcut-item:hover,
-  .search-scope-toggle:hover,
-  .search-clear-button:hover,
   .search-input-wrap input:focus,
   .tabs button:hover,
   .actions button:hover,
@@ -4127,9 +4007,15 @@ html:has(.shortcut-context-menu.is-sheet.is-open) {
   .shortcut-menu-item:active,
   .shortcut-menu-copy:active,
   .shortcut-menu-cancel:active,
-  .search-shortcut-item:active,
-  .search-scope-toggle:active,
-  .search-clear-button:active {
+  .search-shortcut-item:active {
     transform: scale(0.95);
+  }
+
+  .search-clear-button:hover {
+    transform: translateY(-50%);
+  }
+
+  .search-clear-button:active {
+    transform: translateY(-50%) scale(0.94);
   }
 }

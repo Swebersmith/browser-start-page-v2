@@ -50,8 +50,6 @@ const elements = {
   searchInputWrap: document.querySelector(".search-input-wrap"),
   searchInput: document.querySelector("#searchInput"),
   searchClearButton: document.querySelector("#searchClearButton"),
-  searchScopeToggle: document.querySelector("#searchScopeToggle"),
-  searchSubmitButton: document.querySelector("#searchSubmitButton"),
   engineSelectWrap: document.querySelector(".engine-select"),
   engineSelect: document.querySelector("#engineSelect"),
   engineSelectButton: document.querySelector("#engineSelectButton"),
@@ -130,7 +128,6 @@ let customEngines = loadCustomEngines();
 let prefs = loadPrefs();
 let searchHistory = loadSearchHistory();
 let searchPanelOpen = false;
-let shortcutSearchOnly = false;
 let searchActiveIndex = -1;
 let searchHistoryHideTimer = null;
 let suppressSearchBlurUntil = 0;
@@ -570,17 +567,29 @@ function scoreShortcutMatch(shortcut, tokens) {
   return total;
 }
 
-function getMatchingShortcuts(rawQuery, { limit = Infinity } = {}) {
+function getRecentShortcuts({ limit = 4 } = {}) {
+  const recent = shortcuts
+    .map((shortcut) => ({
+      shortcut,
+      visitedAt: shortcut.lastVisited ? Date.parse(shortcut.lastVisited) : NaN,
+      visits: Number(shortcut.visits) || 0,
+    }))
+    .filter((entry) => Number.isFinite(entry.visitedAt) || entry.visits > 0);
+
+  recent.sort((a, b) => {
+    const timeA = Number.isFinite(a.visitedAt) ? a.visitedAt : 0;
+    const timeB = Number.isFinite(b.visitedAt) ? b.visitedAt : 0;
+    if (timeB !== timeA) return timeB - timeA;
+    if (b.visits !== a.visits) return b.visits - a.visits;
+    return (Number(a.shortcut.order) || 0) - (Number(b.shortcut.order) || 0);
+  });
+
+  return recent.slice(0, limit).map((entry) => entry.shortcut);
+}
+
+function getMatchingShortcuts(rawQuery, { limit = 6 } = {}) {
   const query = String(rawQuery || "").trim().toLowerCase();
-  if (!query) {
-    const ranked = [...shortcuts].sort((a, b) => {
-      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
-      const visitsDiff = (Number(b.visits) || 0) - (Number(a.visits) || 0);
-      if (visitsDiff !== 0) return visitsDiff;
-      return (Number(a.order) || 0) - (Number(b.order) || 0);
-    });
-    return { items: ranked.slice(0, limit), total: ranked.length };
-  }
+  if (!query) return { items: [], total: 0 };
 
   const tokens = query.split(/\s+/).filter(Boolean);
   const scored = [];
@@ -591,6 +600,9 @@ function getMatchingShortcuts(rawQuery, { limit = Infinity } = {}) {
 
   scored.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
+    const timeA = a.shortcut.lastVisited ? Date.parse(a.shortcut.lastVisited) || 0 : 0;
+    const timeB = b.shortcut.lastVisited ? Date.parse(b.shortcut.lastVisited) || 0 : 0;
+    if (timeB !== timeA) return timeB - timeA;
     if (Boolean(a.shortcut.pinned) !== Boolean(b.shortcut.pinned)) return a.shortcut.pinned ? -1 : 1;
     const visitsDiff = (Number(b.shortcut.visits) || 0) - (Number(a.shortcut.visits) || 0);
     if (visitsDiff !== 0) return visitsDiff;
@@ -653,49 +665,11 @@ function appendHighlightedText(container, text, rawQuery) {
   }
 }
 
-function isShortcutGridFiltered() {
-  return shortcutSearchOnly && Boolean(elements.searchInput?.value.trim());
-}
-
 function syncSearchInputState() {
   const hasValue = Boolean(elements.searchInput?.value);
   elements.searchInputWrap?.classList.toggle("has-value", hasValue);
   if (elements.searchClearButton) {
     elements.searchClearButton.hidden = !hasValue;
-  }
-}
-
-function syncSearchModeUi() {
-  if (elements.searchScopeToggle) {
-    elements.searchScopeToggle.classList.toggle("is-active", shortcutSearchOnly);
-    elements.searchScopeToggle.setAttribute("aria-pressed", String(shortcutSearchOnly));
-    elements.searchScopeToggle.title = shortcutSearchOnly ? "已开启仅搜快捷方式（点击切回全网搜索）" : "切换为仅搜索快捷方式";
-  }
-  if (elements.searchInput) {
-    elements.searchInput.placeholder = shortcutSearchOnly
-      ? "搜索已添加的快捷方式（名称 / 网址 / 分组）"
-      : "搜点什么、网址，或搜快捷方式";
-  }
-  if (elements.searchSubmitButton) {
-    elements.searchSubmitButton.textContent = shortcutSearchOnly ? "打开" : "出发";
-  }
-}
-
-function setShortcutSearchMode(active, { openPanel = true, focusInput = false, updateGrid = true } = {}) {
-  const next = Boolean(active);
-  const changed = shortcutSearchOnly !== next;
-  shortcutSearchOnly = next;
-  syncSearchModeUi();
-  if (changed && updateGrid) {
-    renderShortcuts();
-  }
-  if (openPanel) {
-    closeEngineMenu();
-    searchPanelOpen = true;
-    renderSearchHistory();
-  }
-  if (focusInput && !shouldUseCustomTouchLink()) {
-    elements.searchInput?.focus();
   }
 }
 
@@ -735,17 +709,22 @@ function renderSearchHistory() {
   const rawQuery = elements.searchInput.value.trim();
   const filter = rawQuery.toLowerCase();
 
-  const shouldShowShortcuts = shortcutSearchOnly || Boolean(rawQuery);
-  const shortcutResult = shouldShowShortcuts
-    ? getMatchingShortcuts(rawQuery, { limit: shortcutSearchOnly ? 8 : 5 })
-    : { items: [], total: 0 };
-  const matchedShortcuts = shortcutResult.items;
+  let shortcutItems = [];
+  let shortcutTotal = 0;
+  if (rawQuery) {
+    const result = getMatchingShortcuts(rawQuery, { limit: 6 });
+    shortcutItems = result.items;
+    shortcutTotal = result.total;
+  } else {
+    shortcutItems = getRecentShortcuts({ limit: 4 });
+    shortcutTotal = shortcutItems.length;
+  }
 
-  const visibleHistory = shortcutSearchOnly
-    ? []
-    : searchHistory.filter((item) => item.toLowerCase().includes(filter)).slice(0, MAX_SEARCH_HISTORY);
+  const visibleHistory = searchHistory
+    .filter((item) => item.toLowerCase().includes(filter))
+    .slice(0, MAX_SEARCH_HISTORY);
 
-  if (!shortcutSearchOnly && !matchedShortcuts.length && !visibleHistory.length) {
+  if (!shortcutItems.length && !visibleHistory.length) {
     searchPanelOpen = false;
     setSearchHistoryOpen(false);
     return;
@@ -753,7 +732,7 @@ function renderSearchHistory() {
 
   let hasRenderedSection = false;
 
-  if (shortcutSearchOnly || matchedShortcuts.length) {
+  if (shortcutItems.length) {
     hasRenderedSection = true;
     const heading = document.createElement("div");
     heading.className = "search-panel-heading";
@@ -761,91 +740,68 @@ function renderSearchHistory() {
     title.textContent = "快捷方式";
     const meta = document.createElement("small");
     if (rawQuery) {
-      meta.textContent = shortcutResult.total > matchedShortcuts.length
-        ? `显示前 ${matchedShortcuts.length} / ${shortcutResult.total} 项`
-        : `找到 ${shortcutResult.total} 项`;
+      meta.textContent =
+        shortcutTotal > shortcutItems.length
+          ? `显示前 ${shortcutItems.length} / ${shortcutTotal} 项`
+          : `找到 ${shortcutTotal} 项`;
     } else {
-      meta.textContent = matchedShortcuts.length ? "置顶与常用" : "暂无快捷方式";
+      meta.textContent = "最近打开";
     }
     heading.append(title, meta);
     elements.searchHistory.append(heading);
 
-    if (matchedShortcuts.length) {
-      matchedShortcuts.forEach((shortcut) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.tabIndex = -1;
-        button.className = "search-shortcut-item";
-        button.dataset.searchOption = "shortcut";
+    shortcutItems.forEach((shortcut) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.tabIndex = -1;
+      button.className = "search-shortcut-item";
+      button.dataset.searchOption = "shortcut";
 
-        const icon = document.createElement("span");
-        icon.className = "search-shortcut-icon";
-        applyShortcutIcon(icon, shortcut);
+      const icon = document.createElement("span");
+      icon.className = "search-shortcut-icon";
+      applyShortcutIcon(icon, shortcut);
 
-        const copy = document.createElement("span");
-        copy.className = "search-shortcut-copy";
+      const copy = document.createElement("span");
+      copy.className = "search-shortcut-copy";
 
-        const titleRow = document.createElement("span");
-        titleRow.className = "search-shortcut-title";
-        const strong = document.createElement("strong");
-        appendHighlightedText(strong, shortcut.name, rawQuery);
-        titleRow.append(strong);
-        if (shortcut.pinned) {
-          const pin = document.createElement("span");
-          pin.className = "search-shortcut-pin";
-          pin.textContent = "\u2605";
-          pin.setAttribute("aria-hidden", "true");
-          titleRow.append(pin);
-        }
+      const titleRow = document.createElement("span");
+      titleRow.className = "search-shortcut-title";
+      const strong = document.createElement("strong");
+      appendHighlightedText(strong, shortcut.name, rawQuery);
+      titleRow.append(strong);
+      if (shortcut.pinned) {
+        const pin = document.createElement("span");
+        pin.className = "search-shortcut-pin";
+        pin.textContent = "\u2605";
+        pin.setAttribute("aria-hidden", "true");
+        titleRow.append(pin);
+      }
 
-        const hostText = document.createElement("small");
-        appendHighlightedText(hostText, getDisplayUrl(shortcut.url), rawQuery);
-        copy.append(titleRow, hostText);
+      const hostText = document.createElement("small");
+      appendHighlightedText(hostText, getDisplayUrl(shortcut.url), rawQuery);
+      copy.append(titleRow, hostText);
 
-        const cat = document.createElement("span");
-        cat.className = "search-shortcut-cat";
-        appendHighlightedText(cat, shortcut.category || DEFAULT_CATEGORY, rawQuery);
+      const cat = document.createElement("span");
+      cat.className = "search-shortcut-cat";
+      appendHighlightedText(cat, shortcut.category || DEFAULT_CATEGORY, rawQuery);
 
-        button.append(icon, copy, cat);
-        button.addEventListener("mousedown", (event) => {
-          if (lastSearchPanelPointerType === "mouse") {
-            event.preventDefault();
-          }
-        });
-        button.addEventListener("click", (event) => {
+      button.append(icon, copy, cat);
+      button.addEventListener("mousedown", (event) => {
+        if (lastSearchPanelPointerType === "mouse") {
           event.preventDefault();
-          event.stopPropagation();
-          hideSearchHistory();
-          if (shouldUseCustomTouchLink() && document.activeElement === elements.searchInput) {
-            elements.searchInput.blur();
-          }
-          openShortcutUrl(shortcut);
-        });
-        elements.searchHistory.append(button);
+        }
       });
-    } else if (rawQuery) {
-      const empty = document.createElement("div");
-      empty.className = "search-panel-empty";
-      const tip = document.createElement("span");
-      tip.textContent = "没有找到匹配的快捷方式";
-      const engines = getEngines();
-      const engine = engines.find((item) => item.id === elements.engineSelect.value) || engines[0];
-      const fallbackButton = document.createElement("button");
-      fallbackButton.type = "button";
-      fallbackButton.tabIndex = -1;
-      fallbackButton.className = "search-panel-fallback";
-      fallbackButton.textContent = `改用 ${engine.name} 搜索`;
-      fallbackButton.addEventListener("mousedown", (event) => {
-        if (lastSearchPanelPointerType === "mouse") event.preventDefault();
-      });
-      fallbackButton.addEventListener("click", (event) => {
+      button.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        runSearch(rawQuery);
+        hideSearchHistory();
+        if (shouldUseCustomTouchLink() && document.activeElement === elements.searchInput) {
+          elements.searchInput.blur();
+        }
+        openShortcutUrl(shortcut);
       });
-      empty.append(tip, fallbackButton);
-      elements.searchHistory.append(empty);
-    }
+      elements.searchHistory.append(button);
+    });
   }
 
   if (visibleHistory.length) {
@@ -1237,9 +1193,6 @@ function getSortedShortcuts(list) {
 }
 
 function getVisibleShortcuts() {
-  if (isShortcutGridFiltered()) {
-    return getMatchingShortcuts(elements.searchInput.value).items;
-  }
   const visible =
     selectedCategory === ALL_CATEGORY
       ? shortcuts
@@ -1722,13 +1675,7 @@ function updateCategoryTabs() {
 }
 
 function setCategory(category) {
-  const wasFiltered = isShortcutGridFiltered();
-  if (shortcutSearchOnly) {
-    shortcutSearchOnly = false;
-    syncSearchModeUi();
-    hideSearchHistory();
-  }
-  if (selectedCategory === category && !wasFiltered) return;
+  if (selectedCategory === category) return;
   selectedCategory = category;
   updateCategoryTabs();
   renderShortcuts({ animate: true });
@@ -1800,26 +1747,8 @@ function renderShortcuts({ animate = false, reveal = false } = {}) {
     if (!animation.effect?.target?.closest("dialog")) animation.cancel();
   });
   const visibleShortcuts = getVisibleShortcuts();
-  const gridFiltered = isShortcutGridFiltered();
 
   elements.shortcutGrid.innerHTML = "";
-  if (!visibleShortcuts.length && gridFiltered) {
-    const empty = document.createElement("div");
-    empty.className = "shortcut-grid-empty";
-    const text = document.createElement("span");
-    text.textContent = `没有找到包含「${elements.searchInput.value.trim()}」的快捷方式`;
-    const resetButton = document.createElement("button");
-    resetButton.type = "button";
-    resetButton.textContent = "清空筛选";
-    resetButton.addEventListener("click", () => {
-      elements.searchInput.value = "";
-      syncSearchInputState();
-      renderShortcuts();
-      if (searchPanelOpen) renderSearchHistory();
-    });
-    empty.append(text, resetButton);
-    elements.shortcutGrid.append(empty);
-  }
   visibleShortcuts.forEach((shortcut) => {
     const node = elements.template.content.firstElementChild.cloneNode(true);
     const link = node.querySelector(".shortcut-link");
@@ -1830,7 +1759,7 @@ function renderShortcuts({ animate = false, reveal = false } = {}) {
     const editButton = node.querySelector(".edit-shortcut");
 
     node.dataset.shortcutId = shortcut.id;
-    node.draggable = !shouldUseCustomTouchLink() && !gridFiltered;
+    node.draggable = !shouldUseCustomTouchLink();
     node.classList.toggle("is-pinned", Boolean(shortcut.pinned));
     syncShortcutLinkMode(link, shortcut.url);
     link.title = `${shortcut.name}\n${shortcut.url}`;
@@ -2019,26 +1948,6 @@ function submitSearch(event) {
       return;
     }
   }
-  if (shortcutSearchOnly) {
-    const query = elements.searchInput.value.trim();
-    if (!query) {
-      searchPanelOpen = true;
-      renderSearchHistory();
-      return;
-    }
-    const { items } = getMatchingShortcuts(query, { limit: 1 });
-    if (items.length) {
-      hideSearchHistory();
-      if (shouldUseCustomTouchLink() && document.activeElement === elements.searchInput) {
-        elements.searchInput.blur();
-      }
-      openShortcutUrl(items[0]);
-      return;
-    }
-    searchPanelOpen = true;
-    renderSearchHistory();
-    return;
-  }
   runSearch(elements.searchInput.value);
 }
 
@@ -2157,7 +2066,6 @@ elements.searchInput.addEventListener("input", () => {
   closeEngineMenu();
   searchPanelOpen = true;
   renderSearchHistory();
-  if (shortcutSearchOnly) renderShortcuts();
 });
 elements.searchInput.addEventListener("keydown", (event) => {
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -2184,10 +2092,6 @@ elements.searchInput.addEventListener("keydown", (event) => {
       event.preventDefault();
       elements.searchInput.value = "";
       syncSearchInputState();
-      if (shortcutSearchOnly) renderShortcuts();
-    } else if (shortcutSearchOnly) {
-      event.preventDefault();
-      setShortcutSearchMode(false, { openPanel: false });
     }
   }
 });
@@ -2206,24 +2110,10 @@ elements.searchClearButton?.addEventListener("click", (event) => {
   const wasFocused = document.activeElement === elements.searchInput;
   elements.searchInput.value = "";
   syncSearchInputState();
-  if (shortcutSearchOnly) renderShortcuts();
   if (searchPanelOpen) renderSearchHistory();
   if (wasFocused && !isTouch) {
     elements.searchInput.focus();
   }
-});
-elements.searchScopeToggle?.addEventListener("mousedown", (event) => {
-  if (lastSearchPanelPointerType === "mouse") event.preventDefault();
-});
-elements.searchScopeToggle?.addEventListener("click", (event) => {
-  event.preventDefault();
-  event.stopPropagation();
-  const isTouch = shouldUseCustomTouchLink() || lastSearchPanelPointerType !== "mouse";
-  const nextMode = !shortcutSearchOnly;
-  setShortcutSearchMode(nextMode, {
-    openPanel: nextMode || Boolean(elements.searchInput.value.trim()) || searchHistory.length > 0,
-    focusInput: !isTouch,
-  });
 });
 document.addEventListener(
   "pointerdown",
@@ -2719,9 +2609,8 @@ function initShortcutContextMenu() {
   );
   const syncAllShortcutCards = () => {
     const touchMode = shouldUseCustomTouchLink();
-    const gridFiltered = isShortcutGridFiltered();
     elements.shortcutGrid.querySelectorAll(".shortcut-card").forEach((node) => {
-      node.draggable = !touchMode && !gridFiltered;
+      node.draggable = !touchMode;
       const link = node.querySelector(".shortcut-link");
       const url = link?.dataset.href;
       if (link && url) syncShortcutLinkMode(link, url);
@@ -2752,7 +2641,6 @@ document.addEventListener("visibilitychange", () => {
 initDarkMode();
 renderEngines();
 render();
-syncSearchModeUi();
 syncSearchInputState();
 renderSearchHistory();
 initSync();
