@@ -50,6 +50,15 @@ const elements = {
   searchInputWrap: document.querySelector(".search-input-wrap"),
   searchInput: document.querySelector("#searchInput"),
   searchClearButton: document.querySelector("#searchClearButton"),
+  stickySearchButton: document.querySelector("#stickySearchButton"),
+  mobileSearchOverlay: document.querySelector("#mobileSearchOverlay"),
+  mobileSearchBack: document.querySelector("#mobileSearchBack"),
+  mobileSearchBody: document.querySelector("#mobileSearchBody"),
+  mobileSearchForm: document.querySelector("#mobileSearchForm"),
+  mobileSearchInput: document.querySelector("#mobileSearchInput"),
+  mobileSearchClear: document.querySelector("#mobileSearchClear"),
+  mobileEngineStrip: document.querySelector("#mobileEngineStrip"),
+  mobileSearchSubmit: document.querySelector("#mobileSearchSubmit"),
   engineSelectWrap: document.querySelector(".engine-select"),
   engineSelect: document.querySelector("#engineSelect"),
   engineSelectButton: document.querySelector("#engineSelectButton"),
@@ -133,6 +142,10 @@ let searchHistoryHideTimer = null;
 let suppressSearchBlurUntil = 0;
 let lastSearchPanelPointerType = "mouse";
 let lastTouchHistoryRemoveAt = 0;
+let mobileSearchOpen = false;
+let mobileHistoryExpanded = false;
+let mobileHistoryEditMode = false;
+let mobileShortcutTab = "recent";
 let selectedCategory = prefs.defaultCategory || ALL_CATEGORY;
 let editingId = null;
 let syncEnabled = false;
@@ -512,6 +525,7 @@ function loadSearchHistory() {
 function saveSearchHistory({ sync = true } = {}) {
   localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(searchHistory));
   renderSearchHistory();
+  if (mobileSearchOpen) renderMobileSearchBody();
   if (sync) scheduleCloudSave();
 }
 
@@ -712,13 +726,512 @@ function setSearchHistoryOpen(open) {
   }
 }
 
+function createSearchShortcutButton(shortcut, rawQuery, { onSelect } = {}) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.tabIndex = -1;
+  button.className = "search-shortcut-item";
+  button.dataset.searchOption = "shortcut";
+
+  const icon = document.createElement("span");
+  icon.className = "search-shortcut-icon";
+  applyShortcutIcon(icon, shortcut);
+
+  const copy = document.createElement("span");
+  copy.className = "search-shortcut-copy";
+
+  const titleRow = document.createElement("span");
+  titleRow.className = "search-shortcut-title";
+  const strong = document.createElement("strong");
+  appendHighlightedText(strong, shortcut.name, rawQuery);
+  titleRow.append(strong);
+  if (shortcut.pinned) {
+    const pin = document.createElement("span");
+    pin.className = "search-shortcut-pin";
+    pin.textContent = "\u2605";
+    pin.setAttribute("aria-hidden", "true");
+    titleRow.append(pin);
+  }
+
+  const hostText = document.createElement("small");
+  appendHighlightedText(hostText, getDisplayUrl(shortcut.url), rawQuery);
+  copy.append(titleRow, hostText);
+
+  const cat = document.createElement("span");
+  cat.className = "search-shortcut-cat";
+  appendHighlightedText(cat, shortcut.category || DEFAULT_CATEGORY, rawQuery);
+
+  button.append(icon, copy, cat);
+  button.addEventListener("mousedown", (event) => {
+    if (lastSearchPanelPointerType === "mouse") {
+      event.preventDefault();
+    }
+  });
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onSelect?.(shortcut);
+  });
+  return button;
+}
+
+/* ---------- 移动端全屏搜索视图（点击搜索框迅速切换） ---------- */
+
+function syncMobileSearchTrigger() {
+  if (!elements.searchInput) return;
+  const mobileMode = shouldUseCustomTouchLink();
+  elements.searchInput.readOnly = mobileMode;
+  if (!mobileMode && mobileSearchOpen) {
+    closeMobileSearch();
+  }
+}
+
+function syncMobileSearchViewport() {
+  const overlay = elements.mobileSearchOverlay;
+  if (!overlay || !mobileSearchOpen) return;
+  const vv = window.visualViewport;
+  if (vv) {
+    overlay.style.top = `${Math.max(0, Math.round(vv.offsetTop))}px`;
+    overlay.style.height = `${Math.round(vv.height)}px`;
+    const keyboardOpen = window.innerHeight - vv.height > 110;
+    overlay.classList.toggle("is-keyboard-open", keyboardOpen);
+  } else {
+    overlay.style.removeProperty("top");
+    overlay.style.removeProperty("height");
+    overlay.classList.remove("is-keyboard-open");
+  }
+}
+
+function renderMobileEngineStrip() {
+  const strip = elements.mobileEngineStrip;
+  if (!strip) return;
+  strip.innerHTML = "";
+  const engines = getEngines();
+  const activeId = elements.engineSelect.value || engines[0]?.id;
+
+  engines.forEach((engine) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.tabIndex = -1;
+    chip.className = `mobile-engine-chip${engine.id === activeId ? " is-active" : ""}`;
+    chip.setAttribute("role", "option");
+    chip.setAttribute("aria-selected", String(engine.id === activeId));
+
+    const mark = document.createElement("span");
+    mark.className = "mobile-engine-chip-mark";
+    mark.textContent = engine.mark;
+    const label = document.createElement("span");
+    label.textContent = engine.name;
+    chip.append(mark, label);
+
+    let touchStart = null;
+    chip.addEventListener(
+      "touchstart",
+      (event) => {
+        const t = event.changedTouches?.[0];
+        touchStart = t ? { x: t.clientX, y: t.clientY } : null;
+      },
+      { passive: true },
+    );
+    chip.addEventListener(
+      "touchend",
+      (event) => {
+        const t = event.changedTouches?.[0];
+        const moved = touchStart && t ? Math.hypot(t.clientX - touchStart.x, t.clientY - touchStart.y) : 0;
+        touchStart = null;
+        if (moved > 10) return;
+        // 切换引擎时不收起软键盘
+        if (event.cancelable) event.preventDefault();
+        setEngine(engine.id);
+        if (mobileSearchOpen && elements.mobileSearchInput.value.trim()) {
+          renderMobileSearchBody();
+        }
+      },
+      { passive: false },
+    );
+    chip.addEventListener("click", (event) => {
+      event.preventDefault();
+      setEngine(engine.id);
+      if (mobileSearchOpen && elements.mobileSearchInput.value.trim()) {
+        renderMobileSearchBody();
+      }
+    });
+    strip.append(chip);
+  });
+}
+
+function createMobileHistoryChip(query, rawQuery) {
+  const chip = document.createElement("div");
+  chip.className = "mobile-history-chip";
+
+  const linkBtn = document.createElement("button");
+  linkBtn.type = "button";
+  linkBtn.tabIndex = -1;
+  linkBtn.className = "mobile-history-link";
+  const isUrl = looksLikeUrl(query);
+  linkBtn.innerHTML = isUrl
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5v4.8l3.2 1.8"></path></svg>';
+  const textSpan = document.createElement("span");
+  appendHighlightedText(textSpan, query, rawQuery);
+  linkBtn.append(textSpan);
+
+  linkBtn.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (mobileHistoryEditMode) {
+      if (document.activeElement === elements.mobileSearchInput) elements.mobileSearchInput.blur();
+      removeSearchHistory(query);
+      if (!searchHistory.length) mobileHistoryEditMode = false;
+      return;
+    }
+    elements.searchInput.value = query;
+    elements.mobileSearchInput.value = query;
+    syncSearchInputState();
+    closeMobileSearch();
+    runSearch(query);
+  });
+  chip.append(linkBtn);
+
+  if (mobileHistoryEditMode) {
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.tabIndex = -1;
+    delBtn.className = "mobile-history-del";
+    delBtn.textContent = "×";
+    delBtn.setAttribute("aria-label", `删除搜索历史：${query}`);
+    let touchOrigin = null;
+    delBtn.addEventListener(
+      "touchstart",
+      (event) => {
+        event.stopPropagation();
+        const t = event.changedTouches?.[0];
+        touchOrigin = t ? { x: t.clientX, y: t.clientY } : null;
+      },
+      { passive: true },
+    );
+    delBtn.addEventListener(
+      "touchend",
+      (event) => {
+        event.stopPropagation();
+        const t = event.changedTouches?.[0];
+        const moved = touchOrigin && t ? Math.hypot(t.clientX - touchOrigin.x, t.clientY - touchOrigin.y) : 0;
+        touchOrigin = null;
+        if (moved > 12) return;
+        if (event.cancelable) event.preventDefault();
+        lastTouchHistoryRemoveAt = Date.now();
+        if (document.activeElement === elements.mobileSearchInput) elements.mobileSearchInput.blur();
+        removeSearchHistory(query);
+        if (!searchHistory.length) mobileHistoryEditMode = false;
+      },
+      { passive: false },
+    );
+    delBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (Date.now() - lastTouchHistoryRemoveAt < 700) return;
+      if (document.activeElement === elements.mobileSearchInput) elements.mobileSearchInput.blur();
+      removeSearchHistory(query);
+      if (!searchHistory.length) mobileHistoryEditMode = false;
+    });
+    chip.append(delBtn);
+  }
+
+  return chip;
+}
+
+function renderMobileSearchBody() {
+  const body = elements.mobileSearchBody;
+  if (!body) return;
+
+  const rawValue = elements.mobileSearchInput?.value || "";
+  if (elements.mobileSearchClear) {
+    elements.mobileSearchClear.hidden = !rawValue;
+  }
+
+  const rawQuery = rawValue.trim();
+  const filter = rawQuery.toLowerCase();
+  body.innerHTML = "";
+
+  if (!rawQuery) {
+    // 卡片 1：搜索历史（双列紧凑网格 + 展开/收起 + 清理管理）
+    if (searchHistory.length) {
+      const card = document.createElement("section");
+      card.className = "mobile-search-card";
+
+      const head = document.createElement("div");
+      head.className = "mobile-search-card-head";
+      const title = document.createElement("h3");
+      title.className = "mobile-search-card-title";
+      title.textContent = "搜索历史";
+
+      const actions = document.createElement("div");
+      actions.className = "mobile-search-card-actions";
+
+      if (mobileHistoryEditMode) {
+        const clearAllBtn = document.createElement("button");
+        clearAllBtn.type = "button";
+        clearAllBtn.tabIndex = -1;
+        clearAllBtn.className = "mobile-search-text-btn is-danger";
+        clearAllBtn.textContent = "全部清空";
+        clearAllBtn.addEventListener("click", () => {
+          if (document.activeElement === elements.mobileSearchInput) elements.mobileSearchInput.blur();
+          searchHistory = [];
+          mobileHistoryEditMode = false;
+          saveSearchHistory();
+        });
+
+        const doneBtn = document.createElement("button");
+        doneBtn.type = "button";
+        doneBtn.tabIndex = -1;
+        doneBtn.className = "mobile-search-text-btn";
+        doneBtn.textContent = "完成";
+        doneBtn.addEventListener("click", () => {
+          mobileHistoryEditMode = false;
+          renderMobileSearchBody();
+        });
+        actions.append(clearAllBtn, doneBtn);
+      } else {
+        if (searchHistory.length > 6) {
+          const toggleBtn = document.createElement("button");
+          toggleBtn.type = "button";
+          toggleBtn.tabIndex = -1;
+          toggleBtn.className = `mobile-search-icon-btn${mobileHistoryExpanded ? " is-expanded" : ""}`;
+          toggleBtn.setAttribute("aria-label", mobileHistoryExpanded ? "收起搜索历史" : "展开全部搜索历史");
+          toggleBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>';
+          toggleBtn.addEventListener("click", () => {
+            mobileHistoryExpanded = !mobileHistoryExpanded;
+            renderMobileSearchBody();
+          });
+          const divider = document.createElement("span");
+          divider.className = "mobile-search-action-divider";
+          actions.append(toggleBtn, divider);
+        }
+
+        const trashBtn = document.createElement("button");
+        trashBtn.type = "button";
+        trashBtn.tabIndex = -1;
+        trashBtn.className = "mobile-search-icon-btn";
+        trashBtn.setAttribute("aria-label", "管理搜索历史");
+        trashBtn.innerHTML =
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6" /></svg>';
+        trashBtn.addEventListener("click", () => {
+          if (document.activeElement === elements.mobileSearchInput) elements.mobileSearchInput.blur();
+          mobileHistoryEditMode = true;
+          mobileHistoryExpanded = true;
+          renderMobileSearchBody();
+        });
+        actions.append(trashBtn);
+      }
+
+      head.append(title, actions);
+      const grid = document.createElement("div");
+      grid.className = "mobile-history-grid";
+      const visible = mobileHistoryExpanded ? searchHistory : searchHistory.slice(0, 6);
+      visible.forEach((item) => grid.append(createMobileHistoryChip(item, "")));
+      card.append(head, grid);
+      body.append(card);
+    }
+
+    // 卡片 2：快捷方式（最近打开 / 收藏置顶 双标签切换）
+    const recentList = getRecentShortcuts({ limit: 8 });
+    const pinnedList = getSortedShortcuts(shortcuts.filter((item) => item.pinned)).slice(0, 8);
+    const activeTab = mobileShortcutTab === "recent" && !recentList.length && pinnedList.length ? "pinned" : mobileShortcutTab;
+    const displayList = activeTab === "recent" ? recentList : pinnedList;
+
+    const shortcutCard = document.createElement("section");
+    shortcutCard.className = "mobile-search-card";
+
+    const head = document.createElement("div");
+    head.className = "mobile-search-card-head";
+
+    const tabs = document.createElement("div");
+    tabs.className = "mobile-search-tabs";
+
+    const recentTab = document.createElement("button");
+    recentTab.type = "button";
+    recentTab.tabIndex = -1;
+    recentTab.className = `mobile-search-tab${activeTab === "recent" ? " is-active" : ""}`;
+    recentTab.textContent = "最近打开";
+    recentTab.addEventListener("click", () => {
+      mobileShortcutTab = "recent";
+      renderMobileSearchBody();
+    });
+
+    const pinnedTab = document.createElement("button");
+    pinnedTab.type = "button";
+    pinnedTab.tabIndex = -1;
+    pinnedTab.className = `mobile-search-tab${activeTab === "pinned" ? " is-active" : ""}`;
+    pinnedTab.textContent = "收藏置顶";
+    pinnedTab.addEventListener("click", () => {
+      mobileShortcutTab = "pinned";
+      renderMobileSearchBody();
+    });
+
+    tabs.append(recentTab, pinnedTab);
+    const meta = document.createElement("span");
+    meta.className = "mobile-search-card-meta";
+    meta.textContent = displayList.length ? `${displayList.length} 项` : "";
+    head.append(tabs, meta);
+    shortcutCard.append(head);
+
+    if (displayList.length) {
+      const list = document.createElement("div");
+      list.className = "mobile-shortcut-list";
+      displayList.forEach((shortcut) => {
+        list.append(
+          createSearchShortcutButton(shortcut, "", {
+            onSelect: (target) => {
+              closeMobileSearch();
+              openShortcutUrl(target);
+            },
+          }),
+        );
+      });
+      shortcutCard.append(list);
+    } else {
+      const empty = document.createElement("div");
+      empty.className = "mobile-search-empty";
+      empty.textContent = activeTab === "recent" ? "打开过的快捷方式会显示在这里" : "长按首页卡片可将常用站点加入收藏置顶";
+      shortcutCard.append(empty);
+    }
+    body.append(shortcutCard);
+    return;
+  }
+
+  // 有输入内容时：实时展示匹配到的快捷方式 + 相关历史 + 直达搜索
+  const { items: matchedShortcuts, total } = getMatchingShortcuts(rawQuery, { limit: 8 });
+  if (matchedShortcuts.length) {
+    const card = document.createElement("section");
+    card.className = "mobile-search-card";
+    const head = document.createElement("div");
+    head.className = "mobile-search-card-head";
+    const title = document.createElement("h3");
+    title.className = "mobile-search-card-title";
+    title.textContent = "快捷方式";
+    const meta = document.createElement("span");
+    meta.className = "mobile-search-card-meta";
+    meta.textContent = total > matchedShortcuts.length ? `前 ${matchedShortcuts.length} / ${total} 项` : `找到 ${total} 项`;
+    head.append(title, meta);
+
+    const list = document.createElement("div");
+    list.className = "mobile-shortcut-list";
+    matchedShortcuts.forEach((shortcut) => {
+      list.append(
+        createSearchShortcutButton(shortcut, rawQuery, {
+          onSelect: (target) => {
+            closeMobileSearch();
+            openShortcutUrl(target);
+          },
+        }),
+      );
+    });
+    card.append(head, list);
+    body.append(card);
+  }
+
+  const matchedHistory = searchHistory.filter((item) => item.toLowerCase().includes(filter)).slice(0, 6);
+  if (matchedHistory.length) {
+    const card = document.createElement("section");
+    card.className = "mobile-search-card";
+    const head = document.createElement("div");
+    head.className = "mobile-search-card-head";
+    const title = document.createElement("h3");
+    title.className = "mobile-search-card-title";
+    title.textContent = "相关搜索历史";
+    head.append(title);
+
+    const grid = document.createElement("div");
+    grid.className = "mobile-history-grid";
+    matchedHistory.forEach((item) => grid.append(createMobileHistoryChip(item, rawQuery)));
+    card.append(head, grid);
+    body.append(card);
+  }
+
+  // 底部快捷动作：访问网址 / 使用当前引擎搜索
+  const directCard = document.createElement("section");
+  directCard.className = "mobile-search-card";
+  const directBtn = document.createElement("button");
+  directBtn.type = "button";
+  directBtn.tabIndex = -1;
+  directBtn.className = "mobile-search-direct";
+  const engines = getEngines();
+  const engine = engines.find((item) => item.id === elements.engineSelect.value) || engines[0];
+  const isUrl = looksLikeUrl(rawQuery);
+  directBtn.innerHTML = isUrl
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>';
+  const directLabel = document.createElement("span");
+  directLabel.textContent = isUrl ? `直接访问：${rawQuery}` : `用 ${engine.name} 搜索「${rawQuery}」`;
+  directBtn.append(directLabel);
+  directBtn.addEventListener("click", () => {
+    elements.searchInput.value = rawQuery;
+    syncSearchInputState();
+    closeMobileSearch();
+    runSearch(rawQuery);
+  });
+  directCard.append(directBtn);
+  body.append(directCard);
+}
+
+function openMobileSearch({ focusInput = true } = {}) {
+  const overlay = elements.mobileSearchOverlay;
+  if (!overlay) return;
+  closeEngineMenu();
+  closeShortcutContextMenu();
+  hideSearchHistory();
+
+  mobileSearchOpen = true;
+  mobileHistoryEditMode = false;
+  mobileHistoryExpanded = false;
+  elements.mobileSearchInput.value = elements.searchInput.value;
+  renderMobileEngineStrip();
+  renderMobileSearchBody();
+
+  overlay.removeAttribute("inert");
+  overlay.setAttribute("aria-hidden", "false");
+  overlay.classList.add("is-open");
+  // 强制同步样式刷新，确保 iOS Safari / 安卓 WebView 在同一点击手势内立刻接受 focus 并唤起键盘
+  void overlay.offsetWidth;
+  if (elements.mobileSearchBody) elements.mobileSearchBody.scrollTop = 0;
+  syncMobileSearchViewport();
+
+  if (focusInput) {
+    elements.mobileSearchInput.focus({ preventScroll: true });
+    const len = elements.mobileSearchInput.value.length;
+    try {
+      elements.mobileSearchInput.setSelectionRange(len, len);
+    } catch {
+      // 忽略不支持选区的输入类型
+    }
+  }
+  window.requestAnimationFrame(syncMobileSearchViewport);
+}
+
+function closeMobileSearch() {
+  const overlay = elements.mobileSearchOverlay;
+  if (!overlay || !mobileSearchOpen) return;
+  mobileSearchOpen = false;
+  mobileHistoryEditMode = false;
+  elements.searchInput.value = elements.mobileSearchInput.value;
+  syncSearchInputState();
+  if (document.activeElement === elements.mobileSearchInput) {
+    elements.mobileSearchInput.blur();
+  }
+  overlay.classList.remove("is-open", "is-keyboard-open");
+  overlay.setAttribute("aria-hidden", "true");
+  overlay.setAttribute("inert", "");
+  overlay.style.removeProperty("top");
+  overlay.style.removeProperty("height");
+}
+
 function renderSearchHistory() {
   syncSearchInputState();
   const wasOpen = elements.searchHistory.classList.contains("is-open");
   elements.searchHistory.innerHTML = "";
   searchActiveIndex = -1;
 
-  if (!searchPanelOpen) {
+  if (!searchPanelOpen || shouldUseCustomTouchLink()) {
     setSearchHistoryOpen(false);
     return;
   }
@@ -768,56 +1281,17 @@ function renderSearchHistory() {
     elements.searchHistory.append(heading);
 
     shortcutItems.forEach((shortcut) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.tabIndex = -1;
-      button.className = "search-shortcut-item";
-      button.dataset.searchOption = "shortcut";
-
-      const icon = document.createElement("span");
-      icon.className = "search-shortcut-icon";
-      applyShortcutIcon(icon, shortcut);
-
-      const copy = document.createElement("span");
-      copy.className = "search-shortcut-copy";
-
-      const titleRow = document.createElement("span");
-      titleRow.className = "search-shortcut-title";
-      const strong = document.createElement("strong");
-      appendHighlightedText(strong, shortcut.name, rawQuery);
-      titleRow.append(strong);
-      if (shortcut.pinned) {
-        const pin = document.createElement("span");
-        pin.className = "search-shortcut-pin";
-        pin.textContent = "\u2605";
-        pin.setAttribute("aria-hidden", "true");
-        titleRow.append(pin);
-      }
-
-      const hostText = document.createElement("small");
-      appendHighlightedText(hostText, getDisplayUrl(shortcut.url), rawQuery);
-      copy.append(titleRow, hostText);
-
-      const cat = document.createElement("span");
-      cat.className = "search-shortcut-cat";
-      appendHighlightedText(cat, shortcut.category || DEFAULT_CATEGORY, rawQuery);
-
-      button.append(icon, copy, cat);
-      button.addEventListener("mousedown", (event) => {
-        if (lastSearchPanelPointerType === "mouse") {
-          event.preventDefault();
-        }
-      });
-      button.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        hideSearchHistory();
-        if (shouldUseCustomTouchLink() && document.activeElement === elements.searchInput) {
-          elements.searchInput.blur();
-        }
-        openShortcutUrl(shortcut);
-      });
-      elements.searchHistory.append(button);
+      elements.searchHistory.append(
+        createSearchShortcutButton(shortcut, rawQuery, {
+          onSelect: (target) => {
+            hideSearchHistory();
+            if (shouldUseCustomTouchLink() && document.activeElement === elements.searchInput) {
+              elements.searchInput.blur();
+            }
+            openShortcutUrl(target);
+          },
+        }),
+      );
     });
   }
 
@@ -1671,6 +2145,7 @@ function setEngine(engineId) {
     button.classList.toggle("is-active", isActive);
     button.setAttribute("aria-selected", String(isActive));
   });
+  renderMobileEngineStrip();
 }
 
 function renderCategories() {
@@ -1878,6 +2353,7 @@ function renderShortcutArea() {
   renderShortcuts();
   renderDefaultCategoryOptions();
   if (searchPanelOpen) renderSearchHistory();
+  if (mobileSearchOpen) renderMobileSearchBody();
 }
 
 function openDialog(id = null, source = null) {
@@ -2074,18 +2550,63 @@ elements.searchInputWrap.addEventListener(
   true,
 );
 elements.searchInput.addEventListener("pointerdown", () => {
+  if (shouldUseCustomTouchLink()) return;
   closeEngineMenu();
   searchPanelOpen = true;
 });
 elements.searchInput.addEventListener("focus", () => {
+  if (shouldUseCustomTouchLink()) return;
   closeEngineMenu();
   searchPanelOpen = true;
   renderSearchHistory();
 });
 elements.searchInput.addEventListener("click", () => {
+  if (shouldUseCustomTouchLink()) {
+    openMobileSearch({ focusInput: true });
+    return;
+  }
   closeEngineMenu();
   searchPanelOpen = true;
   renderSearchHistory();
+});
+elements.stickySearchButton?.addEventListener(
+  "click",
+  (event) => {
+    if (!shouldUseCustomTouchLink()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    openMobileSearch({ focusInput: true });
+  },
+  true,
+);
+elements.mobileSearchBack?.addEventListener("click", closeMobileSearch);
+elements.mobileSearchInput?.addEventListener("input", () => {
+  elements.searchInput.value = elements.mobileSearchInput.value;
+  syncSearchInputState();
+  renderMobileSearchBody();
+});
+elements.mobileSearchClear?.addEventListener("click", (event) => {
+  event.preventDefault();
+  elements.mobileSearchInput.value = "";
+  elements.searchInput.value = "";
+  syncSearchInputState();
+  renderMobileSearchBody();
+  elements.mobileSearchInput.focus({ preventScroll: true });
+});
+elements.mobileSearchForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const value = elements.mobileSearchInput.value.trim();
+  if (!value) return;
+  elements.searchInput.value = value;
+  syncSearchInputState();
+  closeMobileSearch();
+  runSearch(value);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && mobileSearchOpen) {
+    event.preventDefault();
+    closeMobileSearch();
+  }
 });
 elements.searchInput.addEventListener("input", () => {
   closeEngineMenu();
@@ -2149,10 +2670,19 @@ document.addEventListener(
   },
   true,
 );
-window.addEventListener("resize", updateSearchPanelMaxHeight, { passive: true });
+window.addEventListener("resize", () => {
+  updateSearchPanelMaxHeight();
+  syncMobileSearchViewport();
+}, { passive: true });
 window.addEventListener("scroll", updateSearchPanelMaxHeight, { passive: true });
-window.visualViewport?.addEventListener("resize", updateSearchPanelMaxHeight, { passive: true });
-window.visualViewport?.addEventListener("scroll", updateSearchPanelMaxHeight, { passive: true });
+window.visualViewport?.addEventListener("resize", () => {
+  updateSearchPanelMaxHeight();
+  syncMobileSearchViewport();
+}, { passive: true });
+window.visualViewport?.addEventListener("scroll", () => {
+  updateSearchPanelMaxHeight();
+  syncMobileSearchViewport();
+}, { passive: true });
 elements.darkToggleButton.addEventListener("click", toggleDarkMode);
 elements.shortcutGrid.addEventListener("dragover", (event) => {
   if (!draggedShortcutId) return;
@@ -2637,6 +3167,7 @@ function initShortcutContextMenu() {
     { passive: true },
   );
   const syncAllShortcutCards = () => {
+    syncMobileSearchTrigger();
     const touchMode = shouldUseCustomTouchLink();
     elements.shortcutGrid.querySelectorAll(".shortcut-card").forEach((node) => {
       node.draggable = !touchMode;
@@ -2670,6 +3201,7 @@ document.addEventListener("visibilitychange", () => {
 initDarkMode();
 renderEngines();
 render();
+syncMobileSearchTrigger();
 syncSearchInputState();
 renderSearchHistory();
 initSync();

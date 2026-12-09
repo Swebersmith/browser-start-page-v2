@@ -542,6 +542,53 @@
       <button type="button" id="shortcutMenuCancelButton" class="shortcut-menu-cancel">取消</button>
     </div>
 
+    <div
+      id="mobileSearchOverlay"
+      class="mobile-search-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="全屏搜索"
+      aria-hidden="true"
+      inert
+    >
+      <header class="mobile-search-header">
+        <button type="button" id="mobileSearchBack" class="mobile-search-back" aria-label="返回首页">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 6 9 12l6 6" />
+          </svg>
+        </button>
+        <h2>搜索</h2>
+      </header>
+
+      <div id="mobileSearchBody" class="mobile-search-body"></div>
+
+      <form id="mobileSearchForm" class="mobile-search-composer">
+        <div class="mobile-search-box">
+          <div class="mobile-search-input-row">
+            <input
+              id="mobileSearchInput"
+              type="search"
+              enterkeyhint="search"
+              autocomplete="off"
+              aria-label="搜索或输入网址、快捷方式"
+              placeholder="搜索、输入网址或快捷方式"
+            />
+            <button
+              type="button"
+              id="mobileSearchClear"
+              class="mobile-search-clear"
+              aria-label="清空输入"
+              hidden
+            >×</button>
+          </div>
+          <div class="mobile-search-toolbar">
+            <div id="mobileEngineStrip" class="mobile-engine-strip" role="listbox" aria-label="切换搜索引擎"></div>
+            <button type="submit" id="mobileSearchSubmit" class="mobile-search-submit">搜索</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
     <template id="shortcutTemplate">
       <article class="shortcut-card">
         <span class="card-spotlight" aria-hidden="true"></span>
