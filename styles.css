@@ -1339,21 +1339,23 @@ button {
     0 12px 26px rgba(0, 0, 0, 0.44);
 }
 
-.tabs button.is-active {
-  border-color: rgba(255, 255, 255, 0.5);
+.tabs button.is-active,
+:root[data-theme="dark"] .tabs button.is-active {
+  border-color: rgba(255, 255, 255, 0.42);
   background: linear-gradient(140deg, var(--sky), var(--sky-deep));
   color: #fff;
-  box-shadow:
-    0 8px 20px rgba(123, 169, 198, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
 
-.tabs button.is-active:hover {
+:root[data-theme="dark"] .tabs button.is-active {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.tabs button.is-active:hover,
+:root[data-theme="dark"] .tabs button.is-active:hover {
   background: linear-gradient(140deg, var(--sky), var(--sky-deep));
   filter: brightness(0.92);
-  box-shadow:
-    0 12px 26px rgba(123, 169, 198, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 /* 搜索历史与站内快捷方式联想下拉菜单 */
@@ -1964,6 +1966,15 @@ button {
   white-space: nowrap;
 }
 
+/* 分类条处于横向裁剪容器内，悬停与选中均不加外扩投影/光晕，避免边缘被裁出割裂线 */
+.tabs button:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+:root[data-theme="dark"] .tabs button:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
 /* 吸顶胶囊内去除多余的双重边框与厚底，呈现精致分段胶囊质感 */
 .toolbar.is-stuck .tabs button {
   min-height: 32px;
@@ -1985,9 +1996,11 @@ button {
   border-color: rgba(255, 255, 255, 0.42);
   background: linear-gradient(140deg, var(--sky), var(--sky-deep));
   color: #fff;
-  box-shadow:
-    0 6px 16px rgba(123, 169, 198, 0.32),
-    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+:root[data-theme="dark"] .toolbar.is-stuck .tabs button.is-active {
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 .toolbar.is-stuck .tabs button.is-active:hover {
@@ -3690,7 +3703,7 @@ html.has-scroll-reveal [data-reveal="visible"] {
   top: 0;
   left: 0;
   right: 0;
-  height: calc(104px + env(safe-area-inset-top));
+  height: calc(70px + env(safe-area-inset-top));
   z-index: 0;
   pointer-events: none;
 }
@@ -3699,10 +3712,12 @@ html.has-scroll-reveal [data-reveal="visible"] {
   position: absolute;
   inset: 0;
   content: "";
+  opacity: var(--mobile-top-blur, 0);
   background: linear-gradient(
     to bottom,
-    rgba(240, 236, 228, 0.82) 0%,
-    rgba(240, 236, 228, 0.42) 48%,
+    rgba(240, 236, 228, 0.84) 0%,
+    rgba(240, 236, 228, 0.54) 48%,
+    rgba(240, 236, 228, 0.16) 78%,
     rgba(240, 236, 228, 0) 100%
   );
 }
@@ -3710,36 +3725,39 @@ html.has-scroll-reveal [data-reveal="visible"] {
 :root[data-theme="dark"] .mobile-search-top-blur::after {
   background: linear-gradient(
     to bottom,
-    rgba(11, 13, 18, 0.84) 0%,
-    rgba(11, 13, 18, 0.42) 48%,
+    rgba(11, 13, 18, 0.86) 0%,
+    rgba(11, 13, 18, 0.56) 48%,
+    rgba(11, 13, 18, 0.18) 78%,
     rgba(11, 13, 18, 0) 100%
   );
 }
 
+/* opacity 必须写在各模糊层自身而非父容器上，否则父容器 opacity<1 会建立独立 Backdrop Root 导致 backdrop-filter 失效 */
 .mobile-search-top-blur .blur-layer {
   position: absolute;
   inset: 0;
+  opacity: var(--mobile-top-blur, 0);
 }
 
 .mobile-search-top-blur .blur-layer-1 {
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 66%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 66%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 70%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 70%, transparent 100%);
 }
 
 .mobile-search-top-blur .blur-layer-2 {
-  backdrop-filter: blur(11px);
-  -webkit-backdrop-filter: blur(11px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 44%, transparent 84%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 44%, transparent 84%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 88%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 54%, transparent 88%);
 }
 
 .mobile-search-top-blur .blur-layer-3 {
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 22%, transparent 62%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 22%, transparent 62%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 34%, transparent 72%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 34%, transparent 72%);
 }
 
 .mobile-search-header h2 {
@@ -3798,11 +3816,11 @@ html.has-scroll-reveal [data-reveal="visible"] {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
   touch-action: pan-y;
-  padding: calc(64px + env(safe-area-inset-top)) 14px calc(140px + env(safe-area-inset-bottom));
+  padding: calc(68px + env(safe-area-inset-top)) 14px calc(136px + env(safe-area-inset-bottom));
 }
 
 .mobile-search-overlay.is-keyboard-open .mobile-search-body {
-  padding-bottom: 132px;
+  padding-bottom: 128px;
 }
 
 .mobile-search-card {
@@ -4064,7 +4082,7 @@ html.has-scroll-reveal [data-reveal="visible"] {
   right: 0;
   bottom: 0;
   z-index: 4;
-  padding: 18px 14px calc(12px + env(safe-area-inset-bottom));
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
   pointer-events: none;
 }
 
@@ -4079,6 +4097,7 @@ html.has-scroll-reveal [data-reveal="visible"] {
   position: absolute;
   inset: 0;
   content: "";
+  opacity: var(--mobile-bottom-blur, 0);
   background: linear-gradient(
     to top,
     rgba(240, 236, 228, 0.92) 0%,
@@ -4099,6 +4118,7 @@ html.has-scroll-reveal [data-reveal="visible"] {
 .mobile-search-bottom-blur .blur-layer {
   position: absolute;
   inset: 0;
+  opacity: var(--mobile-bottom-blur, 0);
 }
 
 .mobile-search-bottom-blur .blur-layer-1 {

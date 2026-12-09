@@ -790,6 +790,17 @@ function syncMobileSearchTrigger() {
   }
 }
 
+function syncMobileSearchScrollBlur() {
+  const overlay = elements.mobileSearchOverlay;
+  const body = elements.mobileSearchBody;
+  if (!overlay || !body || !mobileSearchOpen) return;
+  const topProgress = Math.max(0, Math.min(1, body.scrollTop / 20));
+  const remainingBottom = body.scrollHeight - body.clientHeight - body.scrollTop;
+  const bottomProgress = remainingBottom > 2 ? Math.min(1, remainingBottom / 20) : 0;
+  overlay.style.setProperty("--mobile-top-blur", topProgress.toFixed(3));
+  overlay.style.setProperty("--mobile-bottom-blur", bottomProgress.toFixed(3));
+}
+
 function syncMobileSearchViewport() {
   const overlay = elements.mobileSearchOverlay;
   if (!overlay || !mobileSearchOpen) return;
@@ -819,6 +830,7 @@ function syncMobileSearchViewport() {
   if (wasKeyboardOpen && !nextKeyboardOpen && document.activeElement === elements.mobileSearchInput) {
     elements.mobileSearchInput.blur();
   }
+  syncMobileSearchScrollBlur();
 }
 
 function syncMobileEngineStripActive() {
@@ -1140,6 +1152,7 @@ function renderMobileSearchBody() {
       shortcutCard.append(empty);
     }
     body.append(shortcutCard);
+    window.requestAnimationFrame(syncMobileSearchScrollBlur);
     return;
   }
 
@@ -1216,6 +1229,7 @@ function renderMobileSearchBody() {
   });
   directCard.append(directBtn);
   body.append(directCard);
+  window.requestAnimationFrame(syncMobileSearchScrollBlur);
 }
 
 function openMobileSearch({ focusInput = true } = {}) {
@@ -1275,6 +1289,8 @@ function closeMobileSearch() {
   overlay.setAttribute("inert", "");
   overlay.style.removeProperty("top");
   overlay.style.removeProperty("height");
+  overlay.style.removeProperty("--mobile-top-blur");
+  overlay.style.removeProperty("--mobile-bottom-blur");
 }
 
 function renderSearchHistory() {
@@ -2633,6 +2649,7 @@ elements.stickySearchButton?.addEventListener(
   true,
 );
 elements.mobileSearchBack?.addEventListener("click", closeMobileSearch);
+elements.mobileSearchBody?.addEventListener("scroll", syncMobileSearchScrollBlur, { passive: true });
 elements.mobileEngineStrip?.addEventListener("mousedown", (event) => {
   event.preventDefault();
   event.stopPropagation();
