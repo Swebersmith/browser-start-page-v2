@@ -682,6 +682,22 @@ function updateSearchOptionHighlight() {
   });
 }
 
+function updateSearchPanelMaxHeight() {
+  const panel = elements.searchHistory;
+  if (!panel || !searchPanelOpen) return;
+
+  const vv = window.visualViewport;
+  const viewportBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  const wrapRect = elements.searchInputWrap.getBoundingClientRect();
+  const panelTop = wrapRect.bottom + 10;
+  const bottomSafePad = shouldUseCustomTouchLink() ? 14 : 20;
+  const available = Math.floor(viewportBottom - panelTop - bottomSafePad);
+  const clamped = Math.max(150, Math.min(440, available));
+
+  panel.style.maxHeight = `${clamped}px`;
+  panel.classList.toggle("is-scrollable", panel.scrollHeight > panel.clientHeight + 2);
+}
+
 function setSearchHistoryOpen(open) {
   const isOpen = Boolean(open);
   if (isOpen) cancelSearchHistoryHide();
@@ -691,6 +707,7 @@ function setSearchHistoryOpen(open) {
     elements.searchHistory.removeAttribute("inert");
   } else {
     elements.searchHistory.setAttribute("inert", "");
+    elements.searchHistory.classList.remove("is-scrollable");
     searchActiveIndex = -1;
   }
 }
@@ -915,10 +932,13 @@ function renderSearchHistory() {
   }
 
   if (!wasOpen) {
+    elements.searchHistory.scrollTop = 0;
     motion?.staggerDropdown(elements.searchHistory, ".search-shortcut-item, .history-item", 20, 8);
     void elements.searchHistory.offsetWidth;
   }
   setSearchHistoryOpen(true);
+  updateSearchPanelMaxHeight();
+  window.requestAnimationFrame(updateSearchPanelMaxHeight);
 }
 
 function hideSearchHistory() {
@@ -2129,6 +2149,10 @@ document.addEventListener(
   },
   true,
 );
+window.addEventListener("resize", updateSearchPanelMaxHeight, { passive: true });
+window.addEventListener("scroll", updateSearchPanelMaxHeight, { passive: true });
+window.visualViewport?.addEventListener("resize", updateSearchPanelMaxHeight, { passive: true });
+window.visualViewport?.addEventListener("scroll", updateSearchPanelMaxHeight, { passive: true });
 elements.darkToggleButton.addEventListener("click", toggleDarkMode);
 elements.shortcutGrid.addEventListener("dragover", (event) => {
   if (!draggedShortcutId) return;
