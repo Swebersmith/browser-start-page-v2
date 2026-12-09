@@ -3641,10 +3641,9 @@ html.has-scroll-reveal [data-reveal="visible"] {
   left: 0;
   right: 0;
   z-index: 450;
-  display: flex;
-  flex-direction: column;
   height: 100vh;
   height: 100dvh;
+  overflow: hidden;
   background: #f0ece4;
   color: var(--ink);
   opacity: 0;
@@ -3658,7 +3657,7 @@ html.has-scroll-reveal [data-reveal="visible"] {
 }
 
 :root[data-theme="dark"] .mobile-search-overlay {
-  background: #0c0f14;
+  background: #0b0d12;
 }
 
 .mobile-search-overlay.is-open {
@@ -3672,15 +3671,80 @@ html.has-scroll-reveal [data-reveal="visible"] {
     visibility 0s linear 0s;
 }
 
+/* 顶部悬浮标题栏：下方卡片可滚至其后方并呈现由浅入深的渐进式高斯模糊 */
 .mobile-search-header {
-  flex: 0 0 auto;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 14px;
+  pointer-events: none;
+}
+
+.mobile-search-top-blur {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(104px + env(safe-area-inset-top));
+  z-index: 0;
+  pointer-events: none;
+}
+
+.mobile-search-top-blur::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(
+    to bottom,
+    rgba(240, 236, 228, 0.82) 0%,
+    rgba(240, 236, 228, 0.42) 48%,
+    rgba(240, 236, 228, 0) 100%
+  );
+}
+
+:root[data-theme="dark"] .mobile-search-top-blur::after {
+  background: linear-gradient(
+    to bottom,
+    rgba(11, 13, 18, 0.84) 0%,
+    rgba(11, 13, 18, 0.42) 48%,
+    rgba(11, 13, 18, 0) 100%
+  );
+}
+
+.mobile-search-top-blur .blur-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.mobile-search-top-blur .blur-layer-1 {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 66%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 66%, transparent 100%);
+}
+
+.mobile-search-top-blur .blur-layer-2 {
+  backdrop-filter: blur(11px);
+  -webkit-backdrop-filter: blur(11px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 44%, transparent 84%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 44%, transparent 84%);
+}
+
+.mobile-search-top-blur .blur-layer-3 {
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 22%, transparent 62%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 22%, transparent 62%);
 }
 
 .mobile-search-header h2 {
+  position: relative;
+  z-index: 2;
   margin: 0;
   color: var(--ink-strong);
   font-size: 20px;
@@ -3689,22 +3753,27 @@ html.has-scroll-reveal [data-reveal="visible"] {
 }
 
 .mobile-search-back {
+  position: relative;
+  z-index: 2;
   display: grid;
   width: 38px;
   height: 38px;
   flex: 0 0 38px;
   place-items: center;
-  border: 1px solid var(--glass-border);
+  border: 1px solid rgba(82, 74, 64, 0.1);
   border-radius: 50%;
   padding: 0;
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 253, 249, 0.78);
   color: var(--ink-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
   cursor: pointer;
+  pointer-events: auto;
 }
 
 :root[data-theme="dark"] .mobile-search-back {
-  border-color: rgba(255, 255, 255, 0.09);
-  background: #1b2029;
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(34, 38, 46, 0.78);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .mobile-search-back svg {
@@ -3718,8 +3787,9 @@ html.has-scroll-reveal [data-reveal="visible"] {
 }
 
 .mobile-search-body {
-  flex: 1 1 auto;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -3728,7 +3798,11 @@ html.has-scroll-reveal [data-reveal="visible"] {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
   touch-action: pan-y;
-  padding: 4px 14px 12px;
+  padding: calc(64px + env(safe-area-inset-top)) 14px calc(140px + env(safe-area-inset-bottom));
+}
+
+.mobile-search-overlay.is-keyboard-open .mobile-search-body {
+  padding-bottom: 132px;
 }
 
 .mobile-search-card {
@@ -3742,7 +3816,7 @@ html.has-scroll-reveal [data-reveal="visible"] {
 
 :root[data-theme="dark"] .mobile-search-card {
   border-color: rgba(255, 255, 255, 0.07);
-  background: #171b23;
+  background: #171a20;
   box-shadow: none;
 }
 
@@ -3983,15 +4057,62 @@ html.has-scroll-reveal [data-reveal="visible"] {
   white-space: nowrap;
 }
 
-/* 底部悬浮搜索输入框：贴合软键盘上方 */
+/* 底部悬浮搜索输入框：贴合软键盘上方，带渐进高斯模糊过渡 */
 .mobile-search-composer {
-  flex: 0 0 auto;
-  padding: 8px 14px calc(12px + env(safe-area-inset-bottom));
-  background: linear-gradient(to top, #f0ece4 84%, rgba(240, 236, 228, 0));
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  padding: 18px 14px calc(12px + env(safe-area-inset-bottom));
+  pointer-events: none;
 }
 
-:root[data-theme="dark"] .mobile-search-composer {
-  background: linear-gradient(to top, #0c0f14 84%, rgba(12, 15, 20, 0));
+.mobile-search-bottom-blur {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.mobile-search-bottom-blur::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(
+    to top,
+    rgba(240, 236, 228, 0.92) 0%,
+    rgba(240, 236, 228, 0.68) 68%,
+    rgba(240, 236, 228, 0) 100%
+  );
+}
+
+:root[data-theme="dark"] .mobile-search-bottom-blur::after {
+  background: linear-gradient(
+    to top,
+    rgba(11, 13, 18, 0.94) 0%,
+    rgba(11, 13, 18, 0.68) 68%,
+    rgba(11, 13, 18, 0) 100%
+  );
+}
+
+.mobile-search-bottom-blur .blur-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.mobile-search-bottom-blur .blur-layer-1 {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 72%, transparent 100%);
+  mask-image: linear-gradient(to top, #000 0%, #000 72%, transparent 100%);
+}
+
+.mobile-search-bottom-blur .blur-layer-2 {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 45%, transparent 82%);
+  mask-image: linear-gradient(to top, #000 0%, #000 45%, transparent 82%);
 }
 
 .mobile-search-overlay.is-keyboard-open .mobile-search-composer {
@@ -3999,20 +4120,27 @@ html.has-scroll-reveal [data-reveal="visible"] {
 }
 
 .mobile-search-box {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px 12px 10px 14px;
   border: 1.5px solid rgba(207, 106, 82, 0.42);
   border-radius: 22px;
-  background: #fffdf9;
-  box-shadow: 0 10px 26px rgba(84, 72, 58, 0.08);
+  background: rgba(255, 253, 249, 0.94);
+  box-shadow:
+    0 10px 26px rgba(84, 72, 58, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  pointer-events: auto;
 }
 
 :root[data-theme="dark"] .mobile-search-box {
-  border-color: rgba(255, 255, 255, 0.32);
-  background: #161a22;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(22, 25, 32, 0.94);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .mobile-search-input-row {
@@ -4097,12 +4225,15 @@ html.has-scroll-reveal [data-reveal="visible"] {
   border: 1px solid var(--glass-border);
   border-radius: 999px;
   padding: 0 11px;
-  background: rgba(59, 57, 54, 0.045);
+  background: rgba(59, 57, 54, 0.05);
   color: var(--muted);
   font-size: 12.6px;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-x;
 }
 
 :root[data-theme="dark"] .mobile-engine-chip {

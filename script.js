@@ -146,6 +146,10 @@ let mobileSearchOpen = false;
 let mobileHistoryExpanded = false;
 let mobileHistoryEditMode = false;
 let mobileShortcutTab = "recent";
+let mobileKeyboardOpen = false;
+let mobileBaselineViewportHeight = Math.max(window.innerHeight, window.visualViewport?.height || 0);
+let mobileBaselineViewportWidth = window.innerWidth;
+let lastTouchEngineSwitchAt = 0;
 let selectedCategory = prefs.defaultCategory || ALL_CATEGORY;
 let editingId = null;
 let syncEnabled = false;
@@ -790,16 +794,43 @@ function syncMobileSearchViewport() {
   const overlay = elements.mobileSearchOverlay;
   if (!overlay || !mobileSearchOpen) return;
   const vv = window.visualViewport;
+  const currentH = vv ? vv.height : window.innerHeight;
+  if (Math.abs(window.innerWidth - mobileBaselineViewportWidth) > 40) {
+    mobileBaselineViewportWidth = window.innerWidth;
+    mobileBaselineViewportHeight = Math.max(window.innerHeight, currentH);
+  } else if (currentH > mobileBaselineViewportHeight) {
+    mobileBaselineViewportHeight = currentH;
+  }
+
   if (vv) {
     overlay.style.top = `${Math.max(0, Math.round(vv.offsetTop))}px`;
     overlay.style.height = `${Math.round(vv.height)}px`;
-    const keyboardOpen = window.innerHeight - vv.height > 110;
-    overlay.classList.toggle("is-keyboard-open", keyboardOpen);
   } else {
     overlay.style.removeProperty("top");
     overlay.style.removeProperty("height");
-    overlay.classList.remove("is-keyboard-open");
   }
+
+  const nextKeyboardOpen = mobileBaselineViewportHeight - currentH > 120;
+  const wasKeyboardOpen = mobileKeyboardOpen;
+  mobileKeyboardOpen = nextKeyboardOpen;
+  overlay.classList.toggle("is-keyboard-open", nextKeyboardOpen);
+
+  // 用户手动收起软键盘后同步解除输入框焦点，避免后续点选引擎/历史按钮时被安卓系统重新唤起键盘
+  if (wasKeyboardOpen && !nextKeyboardOpen && document.activeElement === elements.mobileSearchInput) {
+    elements.mobileSearchInput.blur();
+  }
+}
+
+function syncMobileEngineStripActive() {
+  const strip = elements.mobileEngineStrip;
+  if (!strip) return;
+  const engines = getEngines();
+  const activeId = elements.engineSelect.value || engines[0]?.id;
+  strip.querySelectorAll(".mobile-engine-chip").forEach((chip) => {
+    const isActive = chip.dataset.engine === activeId;
+    chip.classList.toggle("is-active", isActive);
+    chip.setAttribute("aria-selected", String(isActive));
+  });
 }
 
 function renderMobileEngineStrip() {
@@ -809,11 +840,19 @@ function renderMobileEngineStrip() {
   const engines = getEngines();
   const activeId = elements.engineSelect.value || engines[0]?.id;
 
+  const activateEngine = (engineId) => {
+    if (elements.engineSelect.value === engineId) return;
+    setEngine(engineId);
+    if (mobileSearchOpen && elements.mobileSearchInput.value.trim()) {
+      renderMobileSearchBody();
+    }
+  };
+
   engines.forEach((engine) => {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.tabIndex = -1;
+    // 使用不可聚焦的 div[role="option"] 而非 button，防止触碰切换引擎时抢夺输入框焦点导致软键盘关闭或重弹
+    const chip = document.createElement("div");
     chip.className = `mobile-engine-chip${engine.id === activeId ? " is-active" : ""}`;
+    chip.dataset.engine = engine.id;
     chip.setAttribute("role", "option");
     chip.setAttribute("aria-selected", String(engine.id === activeId));
 
@@ -828,6 +867,7 @@ function renderMobileEngineStrip() {
     chip.addEventListener(
       "touchstart",
       (event) => {
+        event.stopPropagation();
         const t = event.changedTouches?.[0];
         touchStart = t ? { x: t.clientX, y: t.clientY } : null;
       },
@@ -836,25 +876,29 @@ function renderMobileEngineStrip() {
     chip.addEventListener(
       "touchend",
       (event) => {
+        event.stopPropagation();
         const t = event.changedTouches?.[0];
         const moved = touchStart && t ? Math.hypot(t.clientX - touchStart.x, t.clientY - touchStart.y) : 0;
         touchStart = null;
         if (moved > 10) return;
-        // 切换引擎时不收起软键盘
         if (event.cancelable) event.preventDefault();
-        setEngine(engine.id);
-        if (mobileSearchOpen && elements.mobileSearchInput.value.trim()) {
-          renderMobileSearchBody();
-        }
+        lastTouchEngineSwitchAt = Date.now();
+        activateEngine(engine.id);
       },
       { passive: false },
     );
+    chip.addEventListener("touchcancel", () => {
+      touchStart = null;
+    });
+    chip.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
     chip.addEventListener("click", (event) => {
       event.preventDefault();
-      setEngine(engine.id);
-      if (mobileSearchOpen && elements.mobileSearchInput.value.trim()) {
-        renderMobileSearchBody();
-      }
+      event.stopPropagation();
+      if (Date.now() - lastTouchEngineSwitchAt < 700) return;
+      activateEngine(engine.id);
     });
     strip.append(chip);
   });
@@ -1184,8 +1228,15 @@ function openMobileSearch({ focusInput = true } = {}) {
   mobileSearchOpen = true;
   mobileHistoryEditMode = false;
   mobileHistoryExpanded = false;
+  mobileKeyboardOpen = false;
+  mobileBaselineViewportWidth = window.innerWidth;
+  mobileBaselineViewportHeight = Math.max(window.innerHeight, window.visualViewport?.height || 0);
   elements.mobileSearchInput.value = elements.searchInput.value;
-  renderMobileEngineStrip();
+  if (!elements.mobileEngineStrip?.children.length) {
+    renderMobileEngineStrip();
+  } else {
+    syncMobileEngineStripActive();
+  }
   renderMobileSearchBody();
 
   overlay.removeAttribute("inert");
@@ -1213,6 +1264,7 @@ function closeMobileSearch() {
   if (!overlay || !mobileSearchOpen) return;
   mobileSearchOpen = false;
   mobileHistoryEditMode = false;
+  mobileKeyboardOpen = false;
   elements.searchInput.value = elements.mobileSearchInput.value;
   syncSearchInputState();
   if (document.activeElement === elements.mobileSearchInput) {
@@ -2097,6 +2149,7 @@ function renderEngines() {
   });
 
   motion?.staggerDropdown(elements.engineMenu, ".engine-option", 24, 7);
+  renderMobileEngineStrip();
   setEngine(savedEngine);
 }
 
@@ -2145,7 +2198,7 @@ function setEngine(engineId) {
     button.classList.toggle("is-active", isActive);
     button.setAttribute("aria-selected", String(isActive));
   });
-  renderMobileEngineStrip();
+  syncMobileEngineStripActive();
 }
 
 function renderCategories() {
@@ -2580,6 +2633,10 @@ elements.stickySearchButton?.addEventListener(
   true,
 );
 elements.mobileSearchBack?.addEventListener("click", closeMobileSearch);
+elements.mobileEngineStrip?.addEventListener("mousedown", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+});
 elements.mobileSearchInput?.addEventListener("input", () => {
   elements.searchInput.value = elements.mobileSearchInput.value;
   syncSearchInputState();
