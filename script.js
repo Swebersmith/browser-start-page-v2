@@ -105,6 +105,13 @@ const elements = {
   closeSiteNameDialogButton: document.querySelector("#closeSiteNameDialogButton"),
   cancelSiteNameDialogButton: document.querySelector("#cancelSiteNameDialogButton"),
   resetSiteNameButton: document.querySelector("#resetSiteNameButton"),
+  categoryRenameDialog: document.querySelector("#categoryRenameDialog"),
+  categoryRenameForm: document.querySelector("#categoryRenameForm"),
+  categoryRenameInput: document.querySelector("#categoryRenameInput"),
+  categoryRenameHint: document.querySelector("#categoryRenameHint"),
+  saveCategoryRenameButton: document.querySelector("#saveCategoryRenameButton"),
+  closeCategoryRenameDialogButton: document.querySelector("#closeCategoryRenameDialogButton"),
+  cancelCategoryRenameDialogButton: document.querySelector("#cancelCategoryRenameDialogButton"),
   searchHistory: document.querySelector("#searchHistory"),
   defaultCategorySelect: document.querySelector("#defaultCategorySelect"),
   manageEnginesButton: document.querySelector("#manageEnginesButton"),
@@ -151,6 +158,7 @@ let mobileBaselineViewportHeight = Math.max(window.innerHeight, window.visualVie
 let mobileBaselineViewportWidth = window.innerWidth;
 let lastTouchEngineSwitchAt = 0;
 let selectedCategory = prefs.defaultCategory || ALL_CATEGORY;
+let editingCategoryName = "";
 let editingId = null;
 let syncEnabled = false;
 let syncRequestPending = false;
@@ -172,6 +180,9 @@ let backdropPointerDown = false;
 let longPressTimer = null;
 let longPressVisualTimer = null;
 let longPressState = null;
+let categoryLongPressTimer = null;
+let categoryLongPressVisualTimer = null;
+let categoryLongPressState = null;
 
 /* 连续场景：只在交互时测量布局，动画只改变 transform / opacity。 */
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -2228,6 +2239,9 @@ function renderCategories() {
     button.type = "button";
     button.dataset.category = category;
     button.textContent = category;
+    if (category !== ALL_CATEGORY) {
+      button.title = "右键编辑分类名称";
+    }
     button.classList.toggle("is-active", category === selectedCategory);
     button.addEventListener("click", () => {
       setCategory(category);
@@ -2235,6 +2249,143 @@ function renderCategories() {
     elements.categoryTabs.append(button);
   });
   motion?.refreshStickyNav();
+}
+
+/* ---------- 分类重命名（桌面右键 / 移动端长按） ---------- */
+
+function getCategoryShortcutCount(category) {
+  return shortcuts.filter((item) => (item.category || DEFAULT_CATEGORY) === category).length;
+}
+
+function getExistingCategories() {
+  return [...new Set(shortcuts.map((item) => item.category).filter(Boolean))];
+}
+
+function setCategoryRenameHint(text, tone = "") {
+  if (!elements.categoryRenameHint) return;
+  elements.categoryRenameHint.textContent = text;
+  if (tone) {
+    elements.categoryRenameHint.dataset.tone = tone;
+  } else {
+    delete elements.categoryRenameHint.dataset.tone;
+  }
+}
+
+function updateCategoryRenameHint() {
+  if (!elements.categoryRenameInput || !elements.saveCategoryRenameButton) return;
+  const nextName = elements.categoryRenameInput.value.trim().slice(0, 16);
+  const count = getCategoryShortcutCount(editingCategoryName);
+
+  if (!nextName) {
+    setCategoryRenameHint("请输入新的分类名称（最多 16 个字）。");
+    elements.saveCategoryRenameButton.textContent = "保存";
+    elements.saveCategoryRenameButton.disabled = true;
+    return;
+  }
+  if (nextName === ALL_CATEGORY) {
+    setCategoryRenameHint(`「${ALL_CATEGORY}」为系统保留名称，请换一个名称。`, "danger");
+    elements.saveCategoryRenameButton.textContent = "保存";
+    elements.saveCategoryRenameButton.disabled = true;
+    return;
+  }
+  if (nextName !== editingCategoryName && getExistingCategories().includes(nextName)) {
+    setCategoryRenameHint(`分类「${nextName}」已存在，保存后会将当前 ${count} 个快捷方式合并到「${nextName}」。`, "warn");
+    elements.saveCategoryRenameButton.textContent = "合并并保存";
+    elements.saveCategoryRenameButton.disabled = false;
+    return;
+  }
+  setCategoryRenameHint(`当前分类包含 ${count} 个快捷方式，重命名后会同步更新到云端（如已开启同步）。`);
+  elements.saveCategoryRenameButton.textContent = "保存";
+  elements.saveCategoryRenameButton.disabled = false;
+}
+
+function openCategoryRenameDialog(category, source = null, { isTouch = false } = {}) {
+  if (!elements.categoryRenameDialog || !category || category === ALL_CATEGORY) return;
+  closeEngineMenu();
+  hideSearchHistory();
+  closeShortcutContextMenu();
+
+  editingCategoryName = category;
+  elements.categoryRenameInput.value = category;
+  updateCategoryRenameHint();
+  openSurface(elements.categoryRenameDialog, source || document.activeElement);
+
+  elements.categoryRenameInput.focus({ preventScroll: true });
+  if (!isTouch) {
+    elements.categoryRenameInput.select();
+  } else {
+    const len = elements.categoryRenameInput.value.length;
+    try {
+      elements.categoryRenameInput.setSelectionRange(len, len);
+    } catch {
+      // 忽略不支持选区的输入类型
+    }
+  }
+}
+
+function closeCategoryRenameDialog() {
+  closeSurface(elements.categoryRenameDialog);
+}
+
+function renameCategory(oldName, nextName) {
+  const target = String(nextName || "").trim().slice(0, 16);
+  if (!oldName || oldName === ALL_CATEGORY || !target || target === ALL_CATEGORY || target === oldName) {
+    return false;
+  }
+
+  let changed = false;
+  shortcuts.forEach((shortcut) => {
+    if ((shortcut.category || DEFAULT_CATEGORY) === oldName) {
+      shortcut.category = target;
+      changed = true;
+    }
+  });
+
+  if (selectedCategory === oldName) {
+    selectedCategory = target;
+  }
+  if (prefs.defaultCategory === oldName) {
+    prefs = { ...prefs, defaultCategory: target };
+    savePrefs();
+  }
+  if (changed) {
+    saveShortcuts();
+  }
+
+  renderShortcutArea();
+  if (selectedCategory === target) {
+    motion?.centerActiveTab();
+  }
+  return changed;
+}
+
+function saveCategoryRenameFromDialog(event) {
+  event.preventDefault();
+  const nextName = elements.categoryRenameInput.value.trim().slice(0, 16);
+  if (!nextName) {
+    setCategoryRenameHint("分类名称不能为空。", "danger");
+    elements.categoryRenameInput.focus({ preventScroll: true });
+    return;
+  }
+  if (nextName === ALL_CATEGORY) {
+    setCategoryRenameHint(`「${ALL_CATEGORY}」为系统保留名称，请换一个名称。`, "danger");
+    elements.categoryRenameInput.focus({ preventScroll: true });
+    return;
+  }
+
+  const prevName = editingCategoryName;
+  if (nextName !== prevName) {
+    renameCategory(prevName, nextName);
+    const updatedTab = Array.from(elements.categoryTabs.querySelectorAll("button")).find(
+      (btn) => btn.dataset.category === nextName,
+    );
+    const scene = dialogScenes.get(elements.categoryRenameDialog);
+    if (scene && updatedTab) {
+      scene.source = updatedTab;
+      scene.opener = updatedTab;
+    }
+  }
+  closeCategoryRenameDialog();
 }
 
 function updateCategoryTabs() {
@@ -2788,6 +2939,13 @@ elements.resetSiteNameButton.addEventListener("click", () => {
   elements.siteNameInput.value = DEFAULT_SITE_NAME;
   elements.siteNameInput.focus();
 });
+elements.categoryRenameForm?.addEventListener("submit", saveCategoryRenameFromDialog);
+elements.categoryRenameInput?.addEventListener("input", updateCategoryRenameHint);
+elements.closeCategoryRenameDialogButton?.addEventListener("click", closeCategoryRenameDialog);
+elements.cancelCategoryRenameDialogButton?.addEventListener("click", closeCategoryRenameDialog);
+elements.categoryRenameDialog?.addEventListener("close", () => {
+  editingCategoryName = "";
+});
 elements.defaultCategorySelect.addEventListener("change", (event) => {
   setDefaultCategory(event.target.value);
 });
@@ -2840,6 +2998,17 @@ function cancelLongPress() {
     longPressState.card.classList.remove("is-long-pressing");
   }
   longPressState = null;
+}
+
+function cancelCategoryLongPress() {
+  window.clearTimeout(categoryLongPressTimer);
+  window.clearTimeout(categoryLongPressVisualTimer);
+  categoryLongPressTimer = null;
+  categoryLongPressVisualTimer = null;
+  if (categoryLongPressState?.button) {
+    categoryLongPressState.button.classList.remove("is-long-pressing");
+  }
+  categoryLongPressState = null;
 }
 
 function armTouchLongPressReleaseGuard(pointerId = null) {
@@ -2952,6 +3121,35 @@ function initShortcutContextMenu() {
         return;
       }
 
+      const categoryTab = target ? target.closest("button[data-category]") : null;
+      if (categoryTab && elements.categoryTabs?.contains(categoryTab)) {
+        const category = categoryTab.dataset.category;
+        if (category && category !== ALL_CATEGORY) {
+          event.preventDefault();
+          event.stopPropagation();
+          const activePointerId = categoryLongPressState?.pointerId ?? longPressState?.pointerId ?? null;
+          cancelLongPress();
+          cancelCategoryLongPress();
+          const isTouchInput =
+            event.pointerType === "touch" ||
+            event.pointerType === "pen" ||
+            Boolean(event.sourceCapabilities?.firesTouchEvents) ||
+            activePointerId !== null ||
+            touchPrimary.matches;
+          if (isTouchInput) {
+            armTouchLongPressReleaseGuard(activePointerId);
+          }
+          openCategoryRenameDialog(category, categoryTab, { isTouch: isTouchInput });
+          return;
+        }
+        if (touchPrimary.matches) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        if (isShortcutContextMenuOpen()) closeShortcutContextMenu();
+        return;
+      }
+
       const card = target ? target.closest(".shortcut-card") : null;
       if (!card || !elements.shortcutGrid.contains(card)) {
         if (isShortcutContextMenuOpen()) closeShortcutContextMenu();
@@ -3052,6 +3250,54 @@ function initShortcutContextMenu() {
     { passive: true },
   );
 
+  // 分类标签移动端长按编辑（横向滑动分类条时立即取消，避免误触）
+  elements.categoryTabs?.addEventListener("selectstart", (event) => {
+    event.preventDefault();
+  });
+  elements.categoryTabs?.addEventListener("scroll", cancelCategoryLongPress, { passive: true });
+  elements.categoryTabs?.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!event.isPrimary || event.pointerType === "mouse") return;
+      const tab = event.target instanceof Element ? event.target.closest("button[data-category]") : null;
+      if (!tab || !tab.dataset.category || tab.dataset.category === ALL_CATEGORY) return;
+
+      cancelCategoryLongPress();
+      const state = {
+        button: tab,
+        category: tab.dataset.category,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+      };
+      categoryLongPressState = state;
+
+      categoryLongPressVisualTimer = window.setTimeout(() => {
+        if (categoryLongPressState === state) state.button.classList.add("is-long-pressing");
+      }, 110);
+
+      categoryLongPressTimer = window.setTimeout(() => {
+        if (categoryLongPressState !== state) return;
+        cancelCategoryLongPress();
+        window.getSelection?.()?.removeAllRanges?.();
+        armTouchLongPressReleaseGuard(state.pointerId);
+        navigator.vibrate?.(12);
+        openCategoryRenameDialog(state.category, state.button, { isTouch: true });
+      }, 400);
+    },
+    { passive: true },
+  );
+  elements.categoryTabs?.addEventListener(
+    "pointermove",
+    (event) => {
+      if (!categoryLongPressState || event.pointerId !== categoryLongPressState.pointerId) return;
+      if (Math.hypot(event.clientX - categoryLongPressState.startX, event.clientY - categoryLongPressState.startY) > 10) {
+        cancelCategoryLongPress();
+      }
+    },
+    { passive: true },
+  );
+
   // 新的主指针按下代表用户的下一次主动点击：立刻解除上一次长按松手的拦截窗口，确保弹窗按钮与遮罩首击即响应
   document.addEventListener(
     "pointerdown",
@@ -3069,6 +3315,9 @@ function initShortcutContextMenu() {
   const stopLongPressOnEnd = (event) => {
     if (longPressState && (event.pointerId === undefined || event.pointerId === longPressState.pointerId)) {
       cancelLongPress();
+    }
+    if (categoryLongPressState && (event.pointerId === undefined || event.pointerId === categoryLongPressState.pointerId)) {
+      cancelCategoryLongPress();
     }
     if (awaitingLongPressRelease && (activeLongPressPointerId === null || event.pointerId === activeLongPressPointerId)) {
       awaitingLongPressRelease = false;
@@ -3109,6 +3358,7 @@ function initShortcutContextMenu() {
   );
   window.addEventListener("blur", () => {
     cancelLongPress();
+    cancelCategoryLongPress();
     awaitingLongPressRelease = false;
     activeLongPressPointerId = null;
     suppressNextTouchEnd = false;
@@ -3224,6 +3474,7 @@ function initShortcutContextMenu() {
     "scroll",
     () => {
       cancelLongPress();
+      cancelCategoryLongPress();
       if (isShortcutContextMenuOpen() && !menu.classList.contains("is-sheet")) {
         closeShortcutContextMenu();
       }

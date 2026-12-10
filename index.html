@@ -446,6 +446,33 @@
       </form>
     </dialog>
 
+    <dialog id="categoryRenameDialog" aria-labelledby="categoryRenameTitle">
+      <form method="dialog" class="dialog-card" id="categoryRenameForm">
+        <div class="dialog-head">
+          <h2 id="categoryRenameTitle">编辑分类名称</h2>
+          <button class="icon-button" type="button" id="closeCategoryRenameDialogButton" aria-label="关闭">×</button>
+        </div>
+        <label>
+          分类名称
+          <input
+            id="categoryRenameInput"
+            type="text"
+            required
+            maxlength="16"
+            autocomplete="off"
+            placeholder="输入新的分类名称"
+          />
+          <small class="field-hint" id="categoryRenameHint" role="status" aria-live="polite"></small>
+        </label>
+        <div class="dialog-actions">
+          <span></span>
+          <span></span>
+          <button type="button" id="cancelCategoryRenameDialogButton">取消</button>
+          <button type="submit" id="saveCategoryRenameButton" class="primary-button">保存</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="shortcutDialog">
       <form method="dialog" class="dialog-card" id="shortcutForm">
         <div class="dialog-head">

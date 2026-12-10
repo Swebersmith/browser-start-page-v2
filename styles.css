@@ -724,6 +724,22 @@ button {
   line-height: 1.45;
 }
 
+.field-hint[data-tone="warn"] {
+  color: #a66c1f;
+}
+
+:root[data-theme="dark"] .field-hint[data-tone="warn"] {
+  color: var(--butter);
+}
+
+.field-hint[data-tone="danger"] {
+  color: var(--coral-deep);
+}
+
+:root[data-theme="dark"] .field-hint[data-tone="danger"] {
+  color: var(--coral);
+}
+
 /* ---------- 核心：搜索玻璃卡 ---------- */
 
 .search-zone {
@@ -1964,6 +1980,16 @@ button {
 .tabs button {
   flex: 0 0 auto;
   white-space: nowrap;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.tabs button.is-long-pressing {
+  transform: scale(0.94);
+  filter: brightness(0.94);
+  transition: transform 140ms ease-out, filter 140ms ease-out;
 }
 
 /* 分类条处于横向裁剪容器内，悬停与选中均不加外扩投影/光晕，避免边缘被裁出割裂线 */
