@@ -1992,6 +1992,52 @@ button {
   transition: transform 140ms ease-out, filter 140ms ease-out;
 }
 
+/* 拖拽快捷方式到分类胶囊 / 拖拽分类胶囊重排时的视觉反馈（使用内描边避免横向裁剪线） */
+.toolbar.is-shortcut-dragging .tabs button:not([data-category="全部"]) {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--sky-deep) 44%, var(--glass-border));
+}
+
+.tabs button.is-dragging {
+  opacity: 0.45;
+  transform: scale(0.95);
+}
+
+.tabs button.is-drop-target,
+:root[data-theme="dark"] .tabs button.is-drop-target,
+.toolbar.is-stuck .tabs button.is-drop-target {
+  border-style: solid;
+  border-color: var(--sky-deep);
+  background: color-mix(in srgb, var(--sky) 28%, rgba(255, 255, 255, 0.72));
+  color: var(--ink-strong);
+  box-shadow: inset 0 0 0 1.5px var(--sky-deep);
+  transform: scale(1.04);
+}
+
+:root[data-theme="dark"] .tabs button.is-drop-target,
+:root[data-theme="dark"] .toolbar.is-stuck .tabs button.is-drop-target {
+  background: color-mix(in srgb, var(--sky) 30%, rgba(30, 36, 46, 0.85));
+  color: #fff;
+}
+
+.tabs button.is-drop-before {
+  box-shadow: inset 3px 0 0 var(--sky-deep);
+}
+
+.tabs button.is-drop-after {
+  box-shadow: inset -3px 0 0 var(--sky-deep);
+}
+
+.tabs button.is-drop-accepted {
+  animation: tab-drop-pulse 420ms var(--ease-soft);
+}
+
+@keyframes tab-drop-pulse {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+
 /* 分类条处于横向裁剪容器内，悬停与选中均不加外扩投影/光晕，避免边缘被裁出割裂线 */
 .tabs button:hover {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
@@ -3111,6 +3157,136 @@ dialog.is-closing {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
+}
+
+/* 编辑快捷方式弹窗内的分组快速选择胶囊 */
+.shortcut-category-field {
+  display: grid;
+  gap: 7px;
+}
+
+.shortcut-category-field input {
+  font-size: 14.4px;
+  font-weight: 700;
+}
+
+.shortcut-category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 88px;
+  overflow-y: auto;
+  padding: 2px 0;
+}
+
+.shortcut-category-chips:empty {
+  display: none;
+}
+
+.shortcut-category-chip {
+  min-height: 29px;
+  padding: 0 11px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: rgba(59, 57, 54, 0.045);
+  color: var(--ink);
+  font-size: 12.8px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    border-color var(--hover-duration) var(--hover-ease),
+    color var(--hover-duration) var(--hover-ease);
+}
+
+:root[data-theme="dark"] .shortcut-category-chip {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.shortcut-category-chip:hover {
+  border-color: color-mix(in srgb, var(--sky-deep) 45%, var(--glass-border));
+  background: color-mix(in srgb, var(--sky) 16%, transparent);
+}
+
+.shortcut-category-chip.is-active,
+:root[data-theme="dark"] .shortcut-category-chip.is-active {
+  border-color: rgba(255, 255, 255, 0.36);
+  background: linear-gradient(140deg, var(--sky), var(--sky-deep));
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+/* 拖拽分组操作后的轻量液态玻璃提示条（支持撤销） */
+.action-toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(22px, calc(14px + env(safe-area-inset-bottom)));
+  z-index: 460;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(92vw, 460px);
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background-color: var(--menu-bg);
+  background-image: var(--menu-sheen);
+  color: var(--ink-strong);
+  font-size: 13.4px;
+  font-weight: 700;
+  box-shadow: 0 14px 32px rgba(59, 57, 54, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 14px) scale(0.96);
+  transition:
+    opacity 180ms ease-out,
+    transform 220ms var(--ease-soft),
+    visibility 0s linear 220ms;
+}
+
+:root[data-theme="dark"] .action-toast {
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.action-toast.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0) scale(1);
+  transition:
+    opacity 180ms ease-out,
+    transform 240ms var(--ease-soft),
+    visibility 0s linear 0s;
+}
+
+.action-toast-undo {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--sky-deep) 40%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--sky) 20%, transparent);
+  color: var(--sky-deep);
+  font-size: 12.6px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+:root[data-theme="dark"] .action-toast-undo {
+  color: var(--sky);
+  background: color-mix(in srgb, var(--sky) 22%, transparent);
+}
+
+.action-toast-undo[hidden] {
+  display: none;
 }
 
 .url-line button,

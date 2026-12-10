@@ -65,6 +65,7 @@ const elements = {
   engineSelectedMark: document.querySelector("#engineSelectedMark"),
   engineSelectedName: document.querySelector("#engineSelectedName"),
   engineMenu: document.querySelector("#engineMenu"),
+  toolbar: document.querySelector("#toolbar"),
   categoryTabs: document.querySelector("#categoryTabs"),
   shortcutGrid: document.querySelector("#shortcutGrid"),
   template: document.querySelector("#shortcutTemplate"),
@@ -76,12 +77,15 @@ const elements = {
   metadataButton: document.querySelector("#metadataButton"),
   shortcutMetaStatus: document.querySelector("#shortcutMetaStatus"),
   categoryInput: document.querySelector("#shortcutCategory"),
+  categoryChips: document.querySelector("#shortcutCategoryChips"),
   colorInput: document.querySelector("#shortcutColor"),
   addButton: document.querySelector("#addShortcutButton"),
   closeDialogButton: document.querySelector("#closeDialogButton"),
   cancelDialogButton: document.querySelector("#cancelDialogButton"),
   deleteButton: document.querySelector("#deleteShortcutButton"),
-  categorySuggestions: document.querySelector("#categorySuggestions"),
+  actionToast: document.querySelector("#actionToast"),
+  actionToastMessage: document.querySelector("#actionToastMessage"),
+  actionToastUndo: document.querySelector("#actionToastUndo"),
   autoColorButton: document.querySelector("#autoColorButton"),
   exportButton: document.querySelector("#exportButton"),
   importInput: document.querySelector("#importInput"),
@@ -165,6 +169,9 @@ let syncRequestPending = false;
 let isApplyingRemoteData = false;
 let syncSaveTimer = null;
 let draggedShortcutId = null;
+let draggedCategoryName = null;
+let toastTimer = null;
+let toastUndoHandler = null;
 let metadataLookupTimer = null;
 let metadataLookupController = null;
 let currentShortcutIconUrl = "";
@@ -1918,14 +1925,58 @@ function applyShortcutIcon(icon, shortcut) {
   tryNextIcon();
 }
 
-function updateCategorySuggestions() {
-  const categories = [...new Set(shortcuts.map((item) => item.category).filter(Boolean))];
-  elements.categorySuggestions.innerHTML = "";
-  categories.forEach((category) => {
-    const option = document.createElement("option");
-    option.value = category;
-    elements.categorySuggestions.append(option);
+function hideActionToast() {
+  window.clearTimeout(toastTimer);
+  toastTimer = null;
+  toastUndoHandler = null;
+  if (!elements.actionToast) return;
+  elements.actionToast.classList.remove("is-open");
+  elements.actionToast.setAttribute("aria-hidden", "true");
+}
+
+function showActionToast(message, { undo = null, duration = 2600 } = {}) {
+  if (!elements.actionToast || !elements.actionToastMessage) return;
+  window.clearTimeout(toastTimer);
+  elements.actionToastMessage.textContent = message;
+  toastUndoHandler = typeof undo === "function" ? undo : null;
+  if (elements.actionToastUndo) {
+    elements.actionToastUndo.hidden = !toastUndoHandler;
+  }
+  elements.actionToast.setAttribute("aria-hidden", "false");
+  elements.actionToast.classList.add("is-open");
+  toastTimer = window.setTimeout(hideActionToast, toastUndoHandler ? Math.max(duration, 4200) : duration);
+}
+
+function syncShortcutCategoryChipsActive() {
+  const container = elements.categoryChips;
+  if (!container) return;
+  const current = (elements.categoryInput?.value || "").trim();
+  container.querySelectorAll(".shortcut-category-chip").forEach((chip) => {
+    const active = chip.dataset.category === current;
+    chip.classList.toggle("is-active", active);
+    chip.setAttribute("aria-selected", String(active));
   });
+}
+
+function updateCategorySuggestions() {
+  const container = elements.categoryChips;
+  if (!container) return;
+  const categories = [...new Set(shortcuts.map((item) => item.category).filter(Boolean))];
+  container.innerHTML = "";
+  categories.forEach((category) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "shortcut-category-chip";
+    chip.dataset.category = category;
+    chip.setAttribute("role", "option");
+    chip.textContent = category;
+    chip.addEventListener("click", () => {
+      elements.categoryInput.value = category;
+      syncShortcutCategoryChipsActive();
+    });
+    container.append(chip);
+  });
+  syncShortcutCategoryChipsActive();
 }
 
 function autofillShortcutFromUrl({ forceColor = false } = {}) {
@@ -2025,7 +2076,7 @@ function renderDefaultCategoryOptions() {
   const select = elements.defaultCategorySelect;
   if (!select) return;
 
-  const categories = [...new Set(shortcuts.map((item) => item.category).filter(Boolean))].sort();
+  const categories = [...new Set(shortcuts.map((item) => item.category).filter(Boolean))];
   const current = prefs.defaultCategory || "";
 
   select.innerHTML = "";
@@ -2228,9 +2279,21 @@ function setEngine(engineId) {
   syncMobileEngineStripActive();
 }
 
+function pulseCategoryTab(category) {
+  const tab = Array.from(elements.categoryTabs.querySelectorAll("button")).find(
+    (btn) => btn.dataset.category === category,
+  );
+  if (!tab) return;
+  tab.classList.remove("is-drop-accepted");
+  void tab.offsetWidth;
+  tab.classList.add("is-drop-accepted");
+  window.setTimeout(() => tab.classList.remove("is-drop-accepted"), 460);
+}
+
 function renderCategories() {
   const categories = [ALL_CATEGORY, ...new Set(shortcuts.map((item) => item.category).filter(Boolean))];
   if (!categories.includes(selectedCategory)) selectedCategory = ALL_CATEGORY;
+  const touchMode = shouldUseCustomTouchLink();
 
   updateCategorySuggestions();
   elements.categoryTabs.innerHTML = "";
@@ -2240,7 +2303,72 @@ function renderCategories() {
     button.dataset.category = category;
     button.textContent = category;
     if (category !== ALL_CATEGORY) {
-      button.title = "右键编辑分类名称";
+      button.draggable = !touchMode;
+      button.title = "右键编辑名称 · 拖拽可调整顺序或拖入快捷方式";
+      button.addEventListener("dragstart", (event) => {
+        if (shouldUseCustomTouchLink()) {
+          event.preventDefault();
+          return;
+        }
+        draggedCategoryName = category;
+        draggedShortcutId = null;
+        button.classList.add("is-dragging");
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", `category:${category}`);
+      });
+      button.addEventListener("dragover", (event) => {
+        if (draggedShortcutId) {
+          const dragged = shortcuts.find((item) => item.id === draggedShortcutId);
+          if (!dragged || (dragged.category || DEFAULT_CATEGORY) === category) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          elements.categoryTabs.querySelectorAll("button.is-drop-target").forEach((node) => {
+            if (node !== button) node.classList.remove("is-drop-target");
+          });
+          button.classList.add("is-drop-target");
+          return;
+        }
+        if (draggedCategoryName && draggedCategoryName !== category) {
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          const rect = button.getBoundingClientRect();
+          const placeAfter = event.clientX > rect.left + rect.width / 2;
+          elements.categoryTabs.querySelectorAll("button.is-drop-before, button.is-drop-after").forEach((node) => {
+            if (node !== button) node.classList.remove("is-drop-before", "is-drop-after");
+          });
+          button.classList.toggle("is-drop-before", !placeAfter);
+          button.classList.toggle("is-drop-after", placeAfter);
+        }
+      });
+      button.addEventListener("dragleave", (event) => {
+        if (event.relatedTarget instanceof Node && button.contains(event.relatedTarget)) return;
+        button.classList.remove("is-drop-target", "is-drop-before", "is-drop-after");
+      });
+      button.addEventListener("drop", (event) => {
+        if (draggedShortcutId) {
+          event.preventDefault();
+          event.stopPropagation();
+          const id = draggedShortcutId;
+          draggedShortcutId = null;
+          cleanupShortcutDragState();
+          moveShortcutToCategory(id, category);
+          return;
+        }
+        if (draggedCategoryName && draggedCategoryName !== category) {
+          event.preventDefault();
+          event.stopPropagation();
+          const rect = button.getBoundingClientRect();
+          const placeAfter = event.clientX > rect.left + rect.width / 2;
+          const sourceCategory = draggedCategoryName;
+          draggedCategoryName = null;
+          cleanupShortcutDragState();
+          reorderCategory(sourceCategory, category, placeAfter);
+        }
+      });
+      button.addEventListener("dragend", () => {
+        draggedCategoryName = null;
+        cleanupShortcutDragState();
+      });
     }
     button.classList.toggle("is-active", category === selectedCategory);
     button.addEventListener("click", () => {
@@ -2441,11 +2569,111 @@ function toggleShortcutPin(id) {
   renderShortcutArea();
 }
 
+function moveShortcutToCategory(shortcutId, targetCategory) {
+  const shortcut = shortcuts.find((item) => item.id === shortcutId);
+  if (!shortcut || !targetCategory || targetCategory === ALL_CATEGORY) return false;
+
+  const prevCategory = shortcut.category || DEFAULT_CATEGORY;
+  if (prevCategory === targetCategory) return false;
+
+  const prevOrder = shortcut.order;
+  const prevSelectedCategory = selectedCategory;
+
+  shortcut.category = targetCategory;
+  shortcut.order = getTopShortcutOrder();
+
+  if (selectedCategory === prevCategory) {
+    const hasRemaining = shortcuts.some((item) => (item.category || DEFAULT_CATEGORY) === prevCategory);
+    if (!hasRemaining) {
+      selectedCategory = targetCategory;
+    }
+  }
+
+  saveShortcuts();
+  renderCategories();
+  renderShortcuts({ animate: true });
+  renderDefaultCategoryOptions();
+  if (searchPanelOpen) renderSearchHistory();
+  if (mobileSearchOpen) renderMobileSearchBody();
+  pulseCategoryTab(targetCategory);
+
+  showActionToast(`已将「${shortcut.name}」移至「${targetCategory}」`, {
+    undo: () => {
+      const target = shortcuts.find((item) => item.id === shortcutId);
+      if (!target) return;
+      target.category = prevCategory;
+      target.order = prevOrder;
+      selectedCategory = prevSelectedCategory;
+      saveShortcuts();
+      renderCategories();
+      renderShortcuts({ animate: true });
+      renderDefaultCategoryOptions();
+      if (searchPanelOpen) renderSearchHistory();
+      if (mobileSearchOpen) renderMobileSearchBody();
+      pulseCategoryTab(prevCategory);
+    },
+  });
+  return true;
+}
+
+function reorderCategory(draggedCategory, targetCategory, placeAfter = false) {
+  if (
+    !draggedCategory ||
+    !targetCategory ||
+    draggedCategory === targetCategory ||
+    draggedCategory === ALL_CATEGORY ||
+    targetCategory === ALL_CATEGORY
+  ) {
+    return false;
+  }
+
+  const prevOrder = getExistingCategories();
+  const nextOrder = [...prevOrder];
+  const fromIdx = nextOrder.indexOf(draggedCategory);
+  if (fromIdx < 0) return false;
+  nextOrder.splice(fromIdx, 1);
+
+  const targetIdx = nextOrder.indexOf(targetCategory);
+  if (targetIdx < 0) return false;
+  nextOrder.splice(placeAfter ? targetIdx + 1 : targetIdx, 0, draggedCategory);
+
+  if (nextOrder.join("\0") === prevOrder.join("\0")) return false;
+
+  const prevShortcutsOrder = [...shortcuts];
+  const grouped = new Map(nextOrder.map((cat) => [cat, []]));
+  const rest = [];
+  shortcuts.forEach((item) => {
+    const bucket = grouped.get(item.category);
+    if (bucket) bucket.push(item);
+    else rest.push(item);
+  });
+  shortcuts = [...nextOrder.flatMap((cat) => grouped.get(cat)), ...rest];
+
+  saveShortcuts();
+  renderCategories();
+  renderDefaultCategoryOptions();
+  pulseCategoryTab(draggedCategory);
+  showActionToast(`已调整「${draggedCategory}」分类顺序`, {
+    undo: () => {
+      shortcuts = prevShortcutsOrder;
+      saveShortcuts();
+      renderCategories();
+      renderDefaultCategoryOptions();
+      pulseCategoryTab(draggedCategory);
+    },
+  });
+  return true;
+}
+
 function cleanupShortcutDragState() {
   elements.shortcutGrid.querySelectorAll(".is-dragging, .is-drop-target").forEach((node) => {
     node.classList.remove("is-dragging", "is-drop-target");
   });
+  elements.categoryTabs?.querySelectorAll("button").forEach((node) => {
+    node.classList.remove("is-dragging", "is-drop-target", "is-drop-before", "is-drop-after");
+  });
   elements.shortcutGrid.classList.remove("is-drag-over");
+  elements.toolbar?.classList.remove("is-shortcut-dragging");
 }
 
 function getDisplayUrl(url) {
@@ -2530,7 +2758,9 @@ function renderShortcuts({ animate = false, reveal = false } = {}) {
     }
     node.addEventListener("dragstart", (event) => {
       draggedShortcutId = shortcut.id;
+      draggedCategoryName = null;
       node.classList.add("is-dragging");
+      elements.toolbar?.classList.add("is-shortcut-dragging");
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", shortcut.id);
     });
@@ -2579,7 +2809,6 @@ function renderShortcutArea() {
 function openDialog(id = null, source = null) {
   editingId = id;
   const shortcut = shortcuts.find((item) => item.id === id);
-  updateCategorySuggestions();
   currentShortcutIconUrl = shortcut?.icon || "";
   setShortcutMetaStatus("");
 
@@ -2589,6 +2818,7 @@ function openDialog(id = null, source = null) {
   elements.categoryInput.value = shortcut?.category || (selectedCategory === ALL_CATEGORY ? "" : selectedCategory);
   elements.colorInput.value = shortcut?.color || "#e8442e";
   elements.deleteButton.hidden = !shortcut;
+  updateCategorySuggestions();
   openSurface(elements.dialog, source || document.activeElement);
   elements.urlInput.focus();
 }
@@ -2603,10 +2833,11 @@ function saveFromDialog(event) {
   event.preventDefault();
   autofillShortcutFromUrl();
   const existing = shortcuts.find((shortcut) => shortcut.id === editingId);
+  const rawCategory = elements.categoryInput.value.trim().slice(0, 16);
   const data = {
     name: elements.nameInput.value.trim() || getNameFromUrl(elements.urlInput.value) || "新快捷方式",
     url: normalizeUrl(elements.urlInput.value),
-    category: elements.categoryInput.value.trim() || DEFAULT_CATEGORY,
+    category: !rawCategory || rawCategory === ALL_CATEGORY ? DEFAULT_CATEGORY : rawCategory,
     color: elements.colorInput.value,
     pinned: existing?.pinned || false,
     icon: currentShortcutIconUrl,
@@ -2925,6 +3156,22 @@ elements.shortcutGrid.addEventListener("drop", (event) => {
   moveShortcutInView(draggedShortcutId);
   draggedShortcutId = null;
   cleanupShortcutDragState();
+});
+elements.categoryTabs?.addEventListener("dragover", (event) => {
+  if (!draggedShortcutId && !draggedCategoryName) return;
+  const rect = elements.categoryTabs.getBoundingClientRect();
+  const edgeZone = 44;
+  if (event.clientX < rect.left + edgeZone) {
+    elements.categoryTabs.scrollLeft -= 12;
+  } else if (event.clientX > rect.right - edgeZone) {
+    elements.categoryTabs.scrollLeft += 12;
+  }
+});
+elements.categoryInput?.addEventListener("input", syncShortcutCategoryChipsActive);
+elements.actionToastUndo?.addEventListener("click", () => {
+  const handler = toastUndoHandler;
+  hideActionToast();
+  handler?.();
 });
 elements.syncEnableButton.addEventListener("click", () => pullCloudData({ createIfMissing: true }));
 elements.syncPullButton.addEventListener("click", () => pullCloudData());
@@ -3494,6 +3741,9 @@ function initShortcutContextMenu() {
   const syncAllShortcutCards = () => {
     syncMobileSearchTrigger();
     const touchMode = shouldUseCustomTouchLink();
+    elements.categoryTabs?.querySelectorAll("button[data-category]").forEach((btn) => {
+      btn.draggable = !touchMode && btn.dataset.category !== ALL_CATEGORY;
+    });
     elements.shortcutGrid.querySelectorAll(".shortcut-card").forEach((node) => {
       node.draggable = !touchMode;
       const link = node.querySelector(".shortcut-link");

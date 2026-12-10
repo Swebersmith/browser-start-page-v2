@@ -491,11 +491,11 @@
           名称
           <input id="shortcutName" type="text" required maxlength="24" placeholder="自动从网址识别，可手动修改" />
         </label>
-        <label>
-          分组
-          <input id="shortcutCategory" type="text" required maxlength="16" list="categorySuggestions" placeholder="例如：常用" />
-          <datalist id="categorySuggestions"></datalist>
-        </label>
+        <div class="shortcut-category-field">
+          <label for="shortcutCategory">分组</label>
+          <input id="shortcutCategory" type="text" required maxlength="16" autocomplete="off" placeholder="点选下方分组，或输入新分组" />
+          <div id="shortcutCategoryChips" class="shortcut-category-chips" role="listbox" aria-label="已有分组"></div>
+        </div>
         <label>
           颜色
           <span class="color-line">
@@ -623,6 +623,11 @@
           </div>
         </div>
       </form>
+    </div>
+
+    <div id="actionToast" class="action-toast" role="status" aria-live="polite" aria-hidden="true">
+      <span id="actionToastMessage"></span>
+      <button type="button" id="actionToastUndo" class="action-toast-undo" hidden>撤销</button>
     </div>
 
     <template id="shortcutTemplate">
