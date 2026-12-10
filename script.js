@@ -15,7 +15,17 @@ const DEFAULT_SITE_NAME = "快捷首页";
 const MAX_SITE_NAME = 30;
 const MAX_SEARCH_HISTORY = 8;
 const ALL_CATEGORY = "全部";
+const FREQUENT_CATEGORY = "__frequent__";
 const DEFAULT_CATEGORY = "常用";
+const MAX_FREQUENT_SHORTCUTS = 12;
+
+function isVirtualCategory(category) {
+  return category === ALL_CATEGORY || category === FREQUENT_CATEGORY;
+}
+
+function resolveDefaultCategory(value) {
+  return value ? value : FREQUENT_CATEGORY;
+}
 
 const builtinEngines = [
   { id: "google", name: "Google", mark: "G", url: "https://www.google.com/search?q=" },
@@ -85,6 +95,7 @@ const elements = {
   deleteButton: document.querySelector("#deleteShortcutButton"),
   actionToast: document.querySelector("#actionToast"),
   actionToastMessage: document.querySelector("#actionToastMessage"),
+  actionToastSecondary: document.querySelector("#actionToastSecondary"),
   actionToastUndo: document.querySelector("#actionToastUndo"),
   autoColorButton: document.querySelector("#autoColorButton"),
   exportButton: document.querySelector("#exportButton"),
@@ -161,7 +172,7 @@ let mobileKeyboardOpen = false;
 let mobileBaselineViewportHeight = Math.max(window.innerHeight, window.visualViewport?.height || 0);
 let mobileBaselineViewportWidth = window.innerWidth;
 let lastTouchEngineSwitchAt = 0;
-let selectedCategory = prefs.defaultCategory || ALL_CATEGORY;
+let selectedCategory = resolveDefaultCategory(prefs.defaultCategory);
 let editingCategoryName = "";
 let editingId = null;
 let syncEnabled = false;
@@ -172,6 +183,7 @@ let draggedShortcutId = null;
 let draggedCategoryName = null;
 let toastTimer = null;
 let toastUndoHandler = null;
+let toastSecondaryHandler = null;
 let metadataLookupTimer = null;
 let metadataLookupController = null;
 let currentShortcutIconUrl = "";
@@ -215,12 +227,24 @@ function syncShortcutLinkMode(link, url) {
   }
 }
 
-function openShortcutUrl(shortcut) {
-  if (!shortcut?.url) return;
+function recordShortcutVisit(shortcut) {
+  if (!shortcut) return;
   shortcut.visits = (shortcut.visits || 0) + 1;
   shortcut.lastVisited = new Date().toISOString();
   saveShortcuts();
   flushCloudData();
+  if (selectedCategory === FREQUENT_CATEGORY) {
+    window.setTimeout(() => {
+      if (selectedCategory === FREQUENT_CATEGORY) {
+        renderShortcuts({ animate: true });
+      }
+    }, 180);
+  }
+}
+
+function openShortcutUrl(shortcut) {
+  if (!shortcut?.url) return;
+  recordShortcutVisit(shortcut);
   window.open(shortcut.url, "_blank", "noopener,noreferrer");
 }
 const sceneAnimations = new Set();
@@ -1174,7 +1198,36 @@ function renderMobileSearchBody() {
     return;
   }
 
-  // 有输入内容时：实时展示匹配到的快捷方式 + 相关历史 + 直达搜索
+  // 有输入内容时：若检测到网址，优先置顶展示「一键加入收藏 + 直接访问」卡片
+  const urlCandidate = parseSearchUrlCandidate(rawQuery);
+  if (urlCandidate) {
+    const urlCard = document.createElement("section");
+    urlCard.className = "mobile-search-card";
+    const cardBody = document.createElement("div");
+    cardBody.className = "mobile-url-card-body";
+    cardBody.append(createSearchUrlPromptElement(urlCandidate, { isMobile: true }));
+
+    const visitBtn = document.createElement("button");
+    visitBtn.type = "button";
+    visitBtn.tabIndex = -1;
+    visitBtn.className = "mobile-search-direct";
+    visitBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg>';
+    const visitLabel = document.createElement("span");
+    visitLabel.textContent = `直接访问：${urlCandidate.displayUrl}`;
+    visitBtn.append(visitLabel);
+    visitBtn.addEventListener("click", () => {
+      elements.searchInput.value = rawQuery;
+      syncSearchInputState();
+      closeMobileSearch();
+      runSearch(rawQuery);
+    });
+    cardBody.append(visitBtn);
+    urlCard.append(cardBody);
+    body.append(urlCard);
+  }
+
+  // 实时展示匹配到的快捷方式 + 相关历史 + 直达搜索
   const { items: matchedShortcuts, total } = getMatchingShortcuts(rawQuery, { limit: 8 });
   if (matchedShortcuts.length) {
     const card = document.createElement("section");
@@ -1223,30 +1276,32 @@ function renderMobileSearchBody() {
     body.append(card);
   }
 
-  // 底部快捷动作：访问网址 / 使用当前引擎搜索
-  const directCard = document.createElement("section");
-  directCard.className = "mobile-search-card";
-  const directBtn = document.createElement("button");
-  directBtn.type = "button";
-  directBtn.tabIndex = -1;
-  directBtn.className = "mobile-search-direct";
-  const engines = getEngines();
-  const engine = engines.find((item) => item.id === elements.engineSelect.value) || engines[0];
-  const isUrl = looksLikeUrl(rawQuery);
-  directBtn.innerHTML = isUrl
-    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg>'
-    : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>';
-  const directLabel = document.createElement("span");
-  directLabel.textContent = isUrl ? `直接访问：${rawQuery}` : `用 ${engine.name} 搜索「${rawQuery}」`;
-  directBtn.append(directLabel);
-  directBtn.addEventListener("click", () => {
-    elements.searchInput.value = rawQuery;
-    syncSearchInputState();
-    closeMobileSearch();
-    runSearch(rawQuery);
-  });
-  directCard.append(directBtn);
-  body.append(directCard);
+  // 底部快捷动作：使用当前引擎搜索（网址已在顶部卡片提供直接访问与一键收藏）
+  if (!urlCandidate) {
+    const directCard = document.createElement("section");
+    directCard.className = "mobile-search-card";
+    const directBtn = document.createElement("button");
+    directBtn.type = "button";
+    directBtn.tabIndex = -1;
+    directBtn.className = "mobile-search-direct";
+    const engines = getEngines();
+    const engine = engines.find((item) => item.id === elements.engineSelect.value) || engines[0];
+    const isUrl = looksLikeUrl(rawQuery);
+    directBtn.innerHTML = isUrl
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>';
+    const directLabel = document.createElement("span");
+    directLabel.textContent = isUrl ? `直接访问：${rawQuery}` : `用 ${engine.name} 搜索「${rawQuery}」`;
+    directBtn.append(directLabel);
+    directBtn.addEventListener("click", () => {
+      elements.searchInput.value = rawQuery;
+      syncSearchInputState();
+      closeMobileSearch();
+      runSearch(rawQuery);
+    });
+    directCard.append(directBtn);
+    body.append(directCard);
+  }
   window.requestAnimationFrame(syncMobileSearchScrollBlur);
 }
 
@@ -1324,6 +1379,7 @@ function renderSearchHistory() {
 
   const rawQuery = elements.searchInput.value.trim();
   const filter = rawQuery.toLowerCase();
+  const urlCandidate = rawQuery ? parseSearchUrlCandidate(rawQuery) : null;
 
   let shortcutItems = [];
   let shortcutTotal = 0;
@@ -1340,7 +1396,7 @@ function renderSearchHistory() {
     .filter((item) => item.toLowerCase().includes(filter))
     .slice(0, MAX_SEARCH_HISTORY);
 
-  if (!shortcutItems.length && !visibleHistory.length) {
+  if (!urlCandidate && !shortcutItems.length && !visibleHistory.length) {
     searchPanelOpen = false;
     setSearchHistoryOpen(false);
     return;
@@ -1348,10 +1404,15 @@ function renderSearchHistory() {
 
   let hasRenderedSection = false;
 
-  if (shortcutItems.length) {
+  if (urlCandidate) {
     hasRenderedSection = true;
+    elements.searchHistory.append(createSearchUrlPromptElement(urlCandidate, { isMobile: false }));
+  }
+
+  if (shortcutItems.length) {
     const heading = document.createElement("div");
-    heading.className = "search-panel-heading";
+    heading.className = hasRenderedSection ? "search-panel-heading has-divider" : "search-panel-heading";
+    hasRenderedSection = true;
     const title = document.createElement("span");
     title.textContent = "快捷方式";
     const meta = document.createElement("small");
@@ -1623,7 +1684,7 @@ function applyRemotePayload(payload) {
   }
   if (typeof payload.defaultCategory === "string") {
     prefs = { ...prefs, defaultCategory: payload.defaultCategory.slice(0, 16) };
-    selectedCategory = prefs.defaultCategory || ALL_CATEGORY;
+    selectedCategory = resolveDefaultCategory(prefs.defaultCategory);
   }
   if (payload.searchTarget === "_blank" || payload.searchTarget === "_self") {
     prefs = { ...prefs, searchTarget: payload.searchTarget };
@@ -1731,6 +1792,273 @@ function looksLikeUrl(value) {
   return /^https?:\/\//i.test(value) || /^[\w-]+(\.[\w-]+)+/.test(value);
 }
 
+function isValidUrlHostname(hostname) {
+  if (!hostname) return false;
+  const host = hostname.toLowerCase();
+  if (host === "localhost") return true;
+  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(host)) {
+    return host.split(".").every((part) => Number(part) >= 0 && Number(part) <= 255);
+  }
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(?:[a-z]{2,24}|xn--[a-z0-9-]{2,})$/i.test(host);
+}
+
+function parseSearchUrlCandidate(rawQuery) {
+  const trimmed = String(rawQuery || "").trim();
+  if (!trimmed || /\s/.test(trimmed) || !looksLikeUrl(trimmed)) return null;
+  // 先校验原始主机段，避免 WHATWG URL 将 "1.5"、"3.14" 等小数误展开为 IPv4（如 1.0.0.5）
+  const rawAuthority = trimmed.replace(/^https?:\/\//i, "").split(/[/?#]/)[0];
+  const rawHost = rawAuthority.replace(/^[^@]+@/, "").replace(/:\d+$/, "");
+  if (!isValidUrlHostname(rawHost)) return null;
+  const normalized = normalizeUrl(trimmed);
+  try {
+    const parsed = new URL(normalized);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (!isValidUrlHostname(parsed.hostname)) return null;
+    const name = getNameFromUrl(normalized) || getHostname(normalized);
+    return {
+      url: normalized,
+      displayUrl: getDisplayUrl(normalized),
+      name: name.slice(0, 24),
+      color: getColorFromUrl(normalized),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function getComparableUrlKey(url) {
+  try {
+    const parsed = new URL(normalizeUrl(url));
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    const port = parsed.port && !((parsed.protocol === "http:" && parsed.port === "80") || (parsed.protocol === "https:" && parsed.port === "443"))
+      ? `:${parsed.port}`
+      : "";
+    const pathname = parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/+$/, "");
+    return `${host}${port}${pathname}${parsed.search}`;
+  } catch {
+    return String(url || "").trim().toLowerCase();
+  }
+}
+
+function findShortcutByUrl(url) {
+  const targetKey = getComparableUrlKey(url);
+  if (!targetKey) return null;
+  return shortcuts.find((item) => getComparableUrlKey(item.url) === targetKey) || null;
+}
+
+function getQuickBookmarkCategory() {
+  if (selectedCategory && !isVirtualCategory(selectedCategory)) return selectedCategory;
+  return prefs.defaultCategory && !isVirtualCategory(prefs.defaultCategory)
+    ? prefs.defaultCategory
+    : DEFAULT_CATEGORY;
+}
+
+async function enrichQuickAddedShortcut(shortcutId, url, initialName, initialColor) {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 6500);
+  try {
+    const response = await fetch(`/api/metadata?url=${encodeURIComponent(url)}`, {
+      signal: controller.signal,
+    });
+    if (!response.ok) return;
+    const metadata = await response.json().catch(() => null);
+    if (!metadata) return;
+
+    const target = shortcuts.find((item) => item.id === shortcutId);
+    if (!target) return;
+
+    let updated = false;
+    if (metadata.title && target.name === initialName) {
+      target.name = String(metadata.title).trim().slice(0, 24) || target.name;
+      updated = true;
+    }
+    if (isHexColor(metadata.color) && target.color === initialColor) {
+      target.color = metadata.color;
+      updated = true;
+    }
+    if (metadata.icon && !target.icon) {
+      target.icon = String(metadata.icon).slice(0, 500);
+      updated = true;
+    }
+
+    if (updated) {
+      saveShortcuts();
+      renderShortcutArea();
+    }
+  } catch {
+    // 静默忽略后台识别失败，保留已创建的快捷方式
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+function openDialogWithUrl(rawUrl, source = null) {
+  const normalized = normalizeUrl(rawUrl);
+  closeMobileSearch();
+  hideSearchHistory();
+  openDialog(null, source);
+  elements.urlInput.value = normalized;
+  autofillShortcutFromUrl({ forceColor: true });
+  lookupShortcutMetadata({ silent: false });
+}
+
+function quickBookmarkUrlFromSearch(rawQuery) {
+  const candidate = parseSearchUrlCandidate(rawQuery);
+  if (!candidate) return null;
+
+  const existing = findShortcutByUrl(candidate.url);
+  if (existing) {
+    if (existing.pinned) return existing;
+    const prevOrder = existing.order;
+    existing.pinned = true;
+    existing.order = getTopShortcutOrder();
+    saveShortcuts();
+    renderShortcutArea();
+    showActionToast(`已将「${existing.name}」加入收藏置顶`, {
+      secondary: {
+        label: "编辑",
+        onClick: () => {
+          closeMobileSearch();
+          hideSearchHistory();
+          openDialog(existing.id);
+        },
+      },
+      undo: () => {
+        const target = shortcuts.find((item) => item.id === existing.id);
+        if (!target) return;
+        target.pinned = false;
+        target.order = prevOrder;
+        saveShortcuts();
+        renderShortcutArea();
+      },
+    });
+    return existing;
+  }
+
+  const category = getQuickBookmarkCategory();
+  const newShortcut = {
+    id: createId(),
+    name: candidate.name,
+    url: candidate.url,
+    category,
+    color: candidate.color,
+    pinned: true,
+    icon: "",
+    order: getTopShortcutOrder(),
+    visits: 0,
+    lastVisited: "",
+  };
+  shortcuts = [newShortcut, ...shortcuts];
+  saveShortcuts();
+  renderShortcutArea();
+  enrichQuickAddedShortcut(newShortcut.id, newShortcut.url, newShortcut.name, newShortcut.color);
+
+  showActionToast(`已将「${newShortcut.name}」加入「${category}」并收藏`, {
+    secondary: {
+      label: "编辑",
+      onClick: () => {
+        closeMobileSearch();
+        hideSearchHistory();
+        openDialog(newShortcut.id);
+      },
+    },
+    undo: () => {
+      shortcuts = shortcuts.filter((item) => item.id !== newShortcut.id);
+      saveShortcuts();
+      renderShortcutArea();
+    },
+  });
+  return newShortcut;
+}
+
+function createSearchUrlPromptElement(candidate, { isMobile = false } = {}) {
+  const existing = findShortcutByUrl(candidate.url);
+  const isSaved = Boolean(existing?.pinned);
+  const targetCategory = getQuickBookmarkCategory();
+
+  const row = document.createElement("div");
+  row.className = `search-url-prompt${isSaved ? " is-saved" : ""}`;
+
+  const icon = document.createElement("span");
+  icon.className = "search-shortcut-icon";
+  applyShortcutIcon(icon, existing || { name: candidate.name, url: candidate.url, color: candidate.color, icon: "" });
+
+  const copy = document.createElement("div");
+  copy.className = "search-url-prompt-copy";
+  const title = document.createElement("strong");
+  title.textContent = existing ? existing.name : candidate.name;
+  const sub = document.createElement("small");
+  if (!existing) {
+    sub.textContent = `${candidate.displayUrl} · 加入「${targetCategory}」`;
+  } else if (!existing.pinned) {
+    sub.textContent = `已在「${existing.category || DEFAULT_CATEGORY}」· 点击置顶收藏`;
+  } else {
+    sub.textContent = `已收藏置顶 · ${existing.category || DEFAULT_CATEGORY}`;
+  }
+  copy.append(title, sub);
+
+  const actions = document.createElement("div");
+  actions.className = "search-url-prompt-actions";
+
+  if (!isSaved) {
+    const bookmarkBtn = document.createElement("button");
+    bookmarkBtn.type = "button";
+    bookmarkBtn.tabIndex = -1;
+    bookmarkBtn.className = "search-url-bookmark-btn";
+    bookmarkBtn.dataset.searchOption = "bookmark";
+    bookmarkBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 14.8 9.2l6.2.9-4.5 4.4 1.1 6.2L12 17.8l-5.6 2.9 1.1-6.2L3 10.1l6.2-.9L12 3.5z" /></svg>';
+    const label = document.createElement("span");
+    label.textContent = existing ? "收藏置顶" : "加入收藏";
+    bookmarkBtn.append(label);
+    bookmarkBtn.addEventListener("mousedown", (event) => {
+      if (!isMobile && lastSearchPanelPointerType === "mouse") {
+        event.preventDefault();
+      }
+    });
+    bookmarkBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      quickBookmarkUrlFromSearch(candidate.url);
+    });
+    actions.append(bookmarkBtn);
+  } else {
+    const badge = document.createElement("span");
+    badge.className = "search-url-saved-badge";
+    badge.textContent = "✓ 已收藏";
+    actions.append(badge);
+  }
+
+  const editBtn = document.createElement("button");
+  editBtn.type = "button";
+  editBtn.tabIndex = -1;
+  editBtn.className = "search-url-edit-btn";
+  editBtn.setAttribute("aria-label", existing ? "编辑快捷方式" : "自定义名称与分组后收藏");
+  editBtn.title = existing ? "编辑快捷方式" : "自定义名称与分组";
+  editBtn.innerHTML =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>';
+  editBtn.addEventListener("mousedown", (event) => {
+    if (!isMobile && lastSearchPanelPointerType === "mouse") {
+      event.preventDefault();
+    }
+  });
+  editBtn.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (existing) {
+      closeMobileSearch();
+      hideSearchHistory();
+      openDialog(existing.id, editBtn);
+    } else {
+      openDialogWithUrl(candidate.url, editBtn);
+    }
+  });
+  actions.append(editBtn);
+
+  row.append(icon, copy, actions);
+  return row;
+}
+
 function getHostname(url) {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -1777,7 +2105,61 @@ function getSortedShortcuts(list) {
   });
 }
 
+function getFrequentScore(shortcut, now = Date.now()) {
+  const visits = Math.max(0, Number(shortcut.visits) || 0);
+  const visitedAt = shortcut.lastVisited ? Date.parse(shortcut.lastVisited) : NaN;
+  if (visits <= 0 && !Number.isFinite(visitedAt)) return -1;
+
+  // 频次主权重（线性 + 对数平滑）+ 最近打开衰减加成（半衰期约 7 天）
+  const freqScore = visits * 10 + Math.log2(visits + 1) * 18;
+  let recencyBonus = 0;
+  if (Number.isFinite(visitedAt)) {
+    const ageHours = Math.max(0, (now - visitedAt) / 3600000);
+    recencyBonus = 26 / (1 + ageHours / 168);
+  }
+  return freqScore + recencyBonus;
+}
+
+function getFrequentShortcuts({ limit = MAX_FREQUENT_SHORTCUTS } = {}) {
+  const now = Date.now();
+  const visited = [];
+  const unvisited = [];
+
+  shortcuts.forEach((shortcut) => {
+    const score = getFrequentScore(shortcut, now);
+    if (score >= 0) {
+      visited.push({
+        shortcut,
+        score,
+        visits: Math.max(0, Number(shortcut.visits) || 0),
+        visitedAt: shortcut.lastVisited ? Date.parse(shortcut.lastVisited) || 0 : 0,
+      });
+    } else {
+      unvisited.push(shortcut);
+    }
+  });
+
+  visited.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.visits !== a.visits) return b.visits - a.visits;
+    if (b.visitedAt !== a.visitedAt) return b.visitedAt - a.visitedAt;
+    return (Number(a.shortcut.order) || 0) - (Number(b.shortcut.order) || 0);
+  });
+
+  const topVisited = visited.map((entry) => entry.shortcut);
+  if (topVisited.length >= limit || !unvisited.length) {
+    return topVisited.slice(0, limit);
+  }
+
+  // 访问记录尚不足一页时，用默认排序的剩余快捷方式平滑补位，保证首页不空旷
+  const fallback = getSortedShortcuts(unvisited).slice(0, limit - topVisited.length);
+  return [...topVisited, ...fallback];
+}
+
 function getVisibleShortcuts() {
+  if (selectedCategory === FREQUENT_CATEGORY) {
+    return getFrequentShortcuts();
+  }
   const visible =
     selectedCategory === ALL_CATEGORY
       ? shortcuts
@@ -1929,22 +2311,29 @@ function hideActionToast() {
   window.clearTimeout(toastTimer);
   toastTimer = null;
   toastUndoHandler = null;
+  toastSecondaryHandler = null;
   if (!elements.actionToast) return;
   elements.actionToast.classList.remove("is-open");
   elements.actionToast.setAttribute("aria-hidden", "true");
 }
 
-function showActionToast(message, { undo = null, duration = 2600 } = {}) {
+function showActionToast(message, { undo = null, secondary = null, duration = 2600 } = {}) {
   if (!elements.actionToast || !elements.actionToastMessage) return;
   window.clearTimeout(toastTimer);
   elements.actionToastMessage.textContent = message;
   toastUndoHandler = typeof undo === "function" ? undo : null;
+  toastSecondaryHandler = typeof secondary?.onClick === "function" ? secondary.onClick : null;
+  if (elements.actionToastSecondary) {
+    elements.actionToastSecondary.textContent = secondary?.label || "";
+    elements.actionToastSecondary.hidden = !toastSecondaryHandler;
+  }
   if (elements.actionToastUndo) {
     elements.actionToastUndo.hidden = !toastUndoHandler;
   }
   elements.actionToast.setAttribute("aria-hidden", "false");
   elements.actionToast.classList.add("is-open");
-  toastTimer = window.setTimeout(hideActionToast, toastUndoHandler ? Math.max(duration, 4200) : duration);
+  const hold = toastUndoHandler || toastSecondaryHandler ? Math.max(duration, 4400) : duration;
+  toastTimer = window.setTimeout(hideActionToast, hold);
 }
 
 function syncShortcutCategoryChipsActive() {
@@ -2081,8 +2470,13 @@ function renderDefaultCategoryOptions() {
 
   select.innerHTML = "";
 
+  const frequentOption = document.createElement("option");
+  frequentOption.value = "";
+  frequentOption.textContent = "★ 常用（按点击频率自动推荐）";
+  select.append(frequentOption);
+
   const allOption = document.createElement("option");
-  allOption.value = "";
+  allOption.value = ALL_CATEGORY;
   allOption.textContent = "全部（不筛选）";
   select.append(allOption);
 
@@ -2093,14 +2487,14 @@ function renderDefaultCategoryOptions() {
     select.append(option);
   });
 
-  select.value = categories.includes(current) ? current : "";
+  select.value = current === ALL_CATEGORY || categories.includes(current) ? current : "";
 }
 
 function setDefaultCategory(value) {
   const category = String(value || "").slice(0, 16);
   prefs = { ...prefs, defaultCategory: category };
   savePrefs();
-  selectedCategory = category || ALL_CATEGORY;
+  selectedCategory = resolveDefaultCategory(category);
   renderShortcutArea();
 }
 
@@ -2291,8 +2685,12 @@ function pulseCategoryTab(category) {
 }
 
 function renderCategories() {
-  const categories = [ALL_CATEGORY, ...new Set(shortcuts.map((item) => item.category).filter(Boolean))];
-  if (!categories.includes(selectedCategory)) selectedCategory = ALL_CATEGORY;
+  const categories = [
+    FREQUENT_CATEGORY,
+    ALL_CATEGORY,
+    ...new Set(shortcuts.map((item) => item.category).filter(Boolean)),
+  ];
+  if (!categories.includes(selectedCategory)) selectedCategory = FREQUENT_CATEGORY;
   const touchMode = shouldUseCustomTouchLink();
 
   updateCategorySuggestions();
@@ -2301,8 +2699,15 @@ function renderCategories() {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.category = category;
-    button.textContent = category;
-    if (category !== ALL_CATEGORY) {
+    if (category === FREQUENT_CATEGORY) {
+      button.classList.add("tab-frequent");
+      button.innerHTML =
+        '<svg class="tab-frequent-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 14.8 9.2l6.2.9-4.5 4.4 1.1 6.2L12 17.8l-5.6 2.9 1.1-6.2L3 10.1l6.2-.9L12 3.5z" /></svg><span>常用</span>';
+      button.title = "按点击频率与最近打开自动推荐（越常用越靠前）";
+    } else {
+      button.textContent = category;
+    }
+    if (!isVirtualCategory(category)) {
       button.draggable = !touchMode;
       button.title = "右键编辑名称 · 拖拽可调整顺序或拖入快捷方式";
       button.addEventListener("dragstart", (event) => {
@@ -2410,7 +2815,7 @@ function updateCategoryRenameHint() {
     elements.saveCategoryRenameButton.disabled = true;
     return;
   }
-  if (nextName === ALL_CATEGORY) {
+  if (isVirtualCategory(nextName)) {
     setCategoryRenameHint(`「${ALL_CATEGORY}」为系统保留名称，请换一个名称。`, "danger");
     elements.saveCategoryRenameButton.textContent = "保存";
     elements.saveCategoryRenameButton.disabled = true;
@@ -2428,7 +2833,7 @@ function updateCategoryRenameHint() {
 }
 
 function openCategoryRenameDialog(category, source = null, { isTouch = false } = {}) {
-  if (!elements.categoryRenameDialog || !category || category === ALL_CATEGORY) return;
+  if (!elements.categoryRenameDialog || !category || isVirtualCategory(category)) return;
   closeEngineMenu();
   hideSearchHistory();
   closeShortcutContextMenu();
@@ -2457,7 +2862,7 @@ function closeCategoryRenameDialog() {
 
 function renameCategory(oldName, nextName) {
   const target = String(nextName || "").trim().slice(0, 16);
-  if (!oldName || oldName === ALL_CATEGORY || !target || target === ALL_CATEGORY || target === oldName) {
+  if (!oldName || isVirtualCategory(oldName) || !target || isVirtualCategory(target) || target === oldName) {
     return false;
   }
 
@@ -2495,7 +2900,7 @@ function saveCategoryRenameFromDialog(event) {
     elements.categoryRenameInput.focus({ preventScroll: true });
     return;
   }
-  if (nextName === ALL_CATEGORY) {
+  if (isVirtualCategory(nextName)) {
     setCategoryRenameHint(`「${ALL_CATEGORY}」为系统保留名称，请换一个名称。`, "danger");
     elements.categoryRenameInput.focus({ preventScroll: true });
     return;
@@ -2538,7 +2943,7 @@ function updateVisibleShortcutOrder(orderedShortcuts) {
 }
 
 function moveShortcutInView(draggedId, targetId = null) {
-  if (!draggedId || draggedId === targetId) return;
+  if (!draggedId || draggedId === targetId || selectedCategory === FREQUENT_CATEGORY) return;
 
   const ordered = getVisibleShortcuts();
   const fromIndex = ordered.findIndex((shortcut) => shortcut.id === draggedId);
@@ -2571,7 +2976,7 @@ function toggleShortcutPin(id) {
 
 function moveShortcutToCategory(shortcutId, targetCategory) {
   const shortcut = shortcuts.find((item) => item.id === shortcutId);
-  if (!shortcut || !targetCategory || targetCategory === ALL_CATEGORY) return false;
+  if (!shortcut || !targetCategory || isVirtualCategory(targetCategory)) return false;
 
   const prevCategory = shortcut.category || DEFAULT_CATEGORY;
   if (prevCategory === targetCategory) return false;
@@ -2621,8 +3026,8 @@ function reorderCategory(draggedCategory, targetCategory, placeAfter = false) {
     !draggedCategory ||
     !targetCategory ||
     draggedCategory === targetCategory ||
-    draggedCategory === ALL_CATEGORY ||
-    targetCategory === ALL_CATEGORY
+    isVirtualCategory(draggedCategory) ||
+    isVirtualCategory(targetCategory)
   ) {
     return false;
   }
@@ -2718,10 +3123,7 @@ function renderShortcuts({ animate = false, reveal = false } = {}) {
         openShortcutUrl(shortcut);
         return;
       }
-      shortcut.visits = (shortcut.visits || 0) + 1;
-      shortcut.lastVisited = new Date().toISOString();
-      saveShortcuts();
-      flushCloudData();
+      recordShortcutVisit(shortcut);
     });
     link.addEventListener("keydown", (event) => {
       if (link.hasAttribute("href")) return;
@@ -2765,7 +3167,7 @@ function renderShortcuts({ animate = false, reveal = false } = {}) {
       event.dataTransfer.setData("text/plain", shortcut.id);
     });
     node.addEventListener("dragover", (event) => {
-      if (!draggedShortcutId || draggedShortcutId === shortcut.id) return;
+      if (!draggedShortcutId || draggedShortcutId === shortcut.id || selectedCategory === FREQUENT_CATEGORY) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
       node.classList.add("is-drop-target");
@@ -2774,6 +3176,7 @@ function renderShortcuts({ animate = false, reveal = false } = {}) {
       node.classList.remove("is-drop-target");
     });
     node.addEventListener("drop", (event) => {
+      if (!draggedShortcutId || selectedCategory === FREQUENT_CATEGORY) return;
       event.preventDefault();
       node.classList.remove("is-drop-target");
       moveShortcutInView(draggedShortcutId, shortcut.id);
@@ -2815,7 +3218,7 @@ function openDialog(id = null, source = null) {
   elements.dialogTitle.textContent = shortcut ? "编辑快捷方式" : "添加快捷方式";
   elements.nameInput.value = shortcut?.name || "";
   elements.urlInput.value = shortcut?.url || "";
-  elements.categoryInput.value = shortcut?.category || (selectedCategory === ALL_CATEGORY ? "" : selectedCategory);
+  elements.categoryInput.value = shortcut?.category || (isVirtualCategory(selectedCategory) ? "" : selectedCategory);
   elements.colorInput.value = shortcut?.color || "#e8442e";
   elements.deleteButton.hidden = !shortcut;
   updateCategorySuggestions();
@@ -2837,7 +3240,7 @@ function saveFromDialog(event) {
   const data = {
     name: elements.nameInput.value.trim() || getNameFromUrl(elements.urlInput.value) || "新快捷方式",
     url: normalizeUrl(elements.urlInput.value),
-    category: !rawCategory || rawCategory === ALL_CATEGORY ? DEFAULT_CATEGORY : rawCategory,
+    category: !rawCategory || isVirtualCategory(rawCategory) ? DEFAULT_CATEGORY : rawCategory,
     color: elements.colorInput.value,
     pinned: existing?.pinned || false,
     icon: currentShortcutIconUrl,
@@ -3141,7 +3544,7 @@ window.visualViewport?.addEventListener("scroll", () => {
 }, { passive: true });
 elements.darkToggleButton.addEventListener("click", toggleDarkMode);
 elements.shortcutGrid.addEventListener("dragover", (event) => {
-  if (!draggedShortcutId) return;
+  if (!draggedShortcutId || selectedCategory === FREQUENT_CATEGORY) return;
   event.preventDefault();
   elements.shortcutGrid.classList.add("is-drag-over");
 });
@@ -3151,7 +3554,7 @@ elements.shortcutGrid.addEventListener("dragleave", (event) => {
   }
 });
 elements.shortcutGrid.addEventListener("drop", (event) => {
-  if (!draggedShortcutId || event.target.closest(".shortcut-card")) return;
+  if (!draggedShortcutId || selectedCategory === FREQUENT_CATEGORY || event.target.closest(".shortcut-card")) return;
   event.preventDefault();
   moveShortcutInView(draggedShortcutId);
   draggedShortcutId = null;
@@ -3168,6 +3571,11 @@ elements.categoryTabs?.addEventListener("dragover", (event) => {
   }
 });
 elements.categoryInput?.addEventListener("input", syncShortcutCategoryChipsActive);
+elements.actionToastSecondary?.addEventListener("click", () => {
+  const handler = toastSecondaryHandler;
+  hideActionToast();
+  handler?.();
+});
 elements.actionToastUndo?.addEventListener("click", () => {
   const handler = toastUndoHandler;
   hideActionToast();
@@ -3371,7 +3779,7 @@ function initShortcutContextMenu() {
       const categoryTab = target ? target.closest("button[data-category]") : null;
       if (categoryTab && elements.categoryTabs?.contains(categoryTab)) {
         const category = categoryTab.dataset.category;
-        if (category && category !== ALL_CATEGORY) {
+        if (category && !isVirtualCategory(category)) {
           event.preventDefault();
           event.stopPropagation();
           const activePointerId = categoryLongPressState?.pointerId ?? longPressState?.pointerId ?? null;
@@ -3507,7 +3915,7 @@ function initShortcutContextMenu() {
     (event) => {
       if (!event.isPrimary || event.pointerType === "mouse") return;
       const tab = event.target instanceof Element ? event.target.closest("button[data-category]") : null;
-      if (!tab || !tab.dataset.category || tab.dataset.category === ALL_CATEGORY) return;
+      if (!tab || !tab.dataset.category || isVirtualCategory(tab.dataset.category)) return;
 
       cancelCategoryLongPress();
       const state = {
@@ -3645,11 +4053,7 @@ function initShortcutContextMenu() {
     const shortcut = shortcuts.find((item) => item.id === contextShortcutId);
     closeShortcutContextMenu();
     if (!shortcut) return;
-    shortcut.visits = (shortcut.visits || 0) + 1;
-    shortcut.lastVisited = new Date().toISOString();
-    saveShortcuts();
-    flushCloudData();
-    window.open(shortcut.url, "_blank", "noopener,noreferrer");
+    openShortcutUrl(shortcut);
   });
 
   elements.shortcutMenuDeleteButton?.addEventListener("click", () => {
@@ -3742,7 +4146,7 @@ function initShortcutContextMenu() {
     syncMobileSearchTrigger();
     const touchMode = shouldUseCustomTouchLink();
     elements.categoryTabs?.querySelectorAll("button[data-category]").forEach((btn) => {
-      btn.draggable = !touchMode && btn.dataset.category !== ALL_CATEGORY;
+      btn.draggable = !touchMode && !isVirtualCategory(btn.dataset.category);
     });
     elements.shortcutGrid.querySelectorAll(".shortcut-card").forEach((node) => {
       node.draggable = !touchMode;

@@ -1616,6 +1616,180 @@ button {
   background: rgba(229, 160, 140, 0.26);
 }
 
+/* 搜索框检测到网址时的一键加入收藏提示条（桌面下拉 & 移动端全屏搜索共用） */
+.search-url-prompt {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--sky-deep) 28%, var(--glass-border));
+  border-radius: 14px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--sky) 14%, transparent), color-mix(in srgb, var(--butter) 12%, transparent)),
+    rgba(255, 253, 249, 0.72);
+  touch-action: pan-y;
+}
+
+:root[data-theme="dark"] .search-url-prompt {
+  border-color: color-mix(in srgb, var(--sky) 30%, rgba(255, 255, 255, 0.1));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--sky) 16%, transparent), color-mix(in srgb, var(--butter) 8%, transparent)),
+    rgba(255, 255, 255, 0.045);
+}
+
+.search-url-prompt.is-saved {
+  border-color: color-mix(in srgb, #4f9472 30%, var(--glass-border));
+  background:
+    linear-gradient(135deg, rgba(79, 148, 114, 0.11), transparent),
+    rgba(255, 253, 249, 0.64);
+}
+
+:root[data-theme="dark"] .search-url-prompt.is-saved {
+  border-color: rgba(140, 199, 166, 0.28);
+  background:
+    linear-gradient(135deg, rgba(140, 199, 166, 0.12), transparent),
+    rgba(255, 255, 255, 0.04);
+}
+
+.search-url-prompt-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.search-url-prompt-copy strong {
+  overflow: hidden;
+  color: var(--ink-strong);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-url-prompt-copy small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.8px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-url-prompt-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.search-url-bookmark-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(140deg, var(--sky), var(--sky-deep));
+  color: #fff;
+  font-size: 12.8px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  transition:
+    transform var(--hover-duration) var(--hover-ease),
+    filter var(--hover-duration) var(--hover-ease);
+}
+
+.search-url-bookmark-btn:hover,
+.search-url-bookmark-btn.is-keyboard-active {
+  filter: brightness(0.95);
+  transform: translateY(-1px);
+}
+
+.search-url-bookmark-btn:active {
+  transform: scale(0.96);
+}
+
+.search-url-bookmark-btn svg {
+  width: 13.5px;
+  height: 13.5px;
+  flex: 0 0 13.5px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.search-url-saved-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(79, 148, 114, 0.14);
+  color: #3f7e5f;
+  font-size: 12.2px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+:root[data-theme="dark"] .search-url-saved-badge {
+  background: rgba(140, 199, 166, 0.16);
+  color: #8cc7a6;
+}
+
+.search-url-edit-btn {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  padding: 0;
+  background: rgba(255, 253, 249, 0.72);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    transform var(--hover-duration) var(--hover-ease),
+    background-color var(--hover-duration) var(--hover-ease),
+    color var(--hover-duration) var(--hover-ease);
+}
+
+:root[data-theme="dark"] .search-url-edit-btn {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.search-url-edit-btn:hover {
+  color: var(--ink-strong);
+  transform: translateY(-1px);
+}
+
+.search-url-edit-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mobile-url-card-body {
+  display: grid;
+  gap: 8px;
+}
+
+.mobile-url-card-body .search-url-prompt {
+  padding: 8px 9px;
+  border-radius: 13px;
+}
+
 .history-item {
   display: grid;
   flex: 0 0 auto;
@@ -1986,6 +2160,30 @@ button {
   touch-action: manipulation;
 }
 
+.tabs button.tab-frequent {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tabs button.tab-frequent .tab-frequent-star {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  fill: var(--butter-deep);
+  transition: fill var(--hover-duration) var(--hover-ease);
+}
+
+:root[data-theme="dark"] .tabs button.tab-frequent .tab-frequent-star {
+  fill: var(--butter);
+}
+
+.tabs button.tab-frequent.is-active .tab-frequent-star,
+:root[data-theme="dark"] .tabs button.tab-frequent.is-active .tab-frequent-star,
+.toolbar.is-stuck .tabs button.tab-frequent.is-active .tab-frequent-star {
+  fill: #fff;
+}
+
 .tabs button.is-long-pressing {
   transform: scale(0.94);
   filter: brightness(0.94);
@@ -1993,7 +2191,7 @@ button {
 }
 
 /* 拖拽快捷方式到分类胶囊 / 拖拽分类胶囊重排时的视觉反馈（使用内描边避免横向裁剪线） */
-.toolbar.is-shortcut-dragging .tabs button:not([data-category="全部"]) {
+.toolbar.is-shortcut-dragging .tabs button:not([data-category="全部"]):not([data-category="__frequent__"]) {
   border-style: dashed;
   border-color: color-mix(in srgb, var(--sky-deep) 44%, var(--glass-border));
 }
@@ -3267,17 +3465,33 @@ dialog.is-closing {
     visibility 0s linear 0s;
 }
 
+.action-toast-btn,
 .action-toast-undo {
   flex: 0 0 auto;
   min-height: 28px;
   padding: 0 11px;
-  border: 1px solid color-mix(in srgb, var(--sky-deep) 40%, transparent);
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--sky) 20%, transparent);
-  color: var(--sky-deep);
   font-size: 12.6px;
   font-weight: 800;
   cursor: pointer;
+}
+
+.action-toast-btn {
+  border: 1px solid var(--glass-border);
+  background: rgba(59, 57, 54, 0.06);
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .action-toast-btn {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink-strong);
+}
+
+.action-toast-undo {
+  border: 1px solid color-mix(in srgb, var(--sky-deep) 40%, transparent);
+  background: color-mix(in srgb, var(--sky) 20%, transparent);
+  color: var(--sky-deep);
 }
 
 :root[data-theme="dark"] .action-toast-undo {
@@ -3285,8 +3499,19 @@ dialog.is-closing {
   background: color-mix(in srgb, var(--sky) 22%, transparent);
 }
 
+.action-toast-btn[hidden],
 .action-toast-undo[hidden] {
   display: none;
+}
+
+html:has(.mobile-search-overlay.is-open) .action-toast {
+  top: calc(66px + env(safe-area-inset-top));
+  bottom: auto;
+  transform: translate(-50%, -10px) scale(0.96);
+}
+
+html:has(.mobile-search-overlay.is-open) .action-toast.is-open {
+  transform: translate(-50%, 0) scale(1);
 }
 
 .url-line button,
